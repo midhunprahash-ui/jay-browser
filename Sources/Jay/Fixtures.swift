@@ -6,6 +6,7 @@ final class FixtureServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "fixtures")
     private var hits: [String] = []
+    private(set) var headers: [String] = []
     private(set) var port: UInt16 = 0
 
     init() throws {
@@ -23,6 +24,7 @@ final class FixtureServer: @unchecked Sendable {
                 conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { d, _, _, _ in
                     let path = String(decoding: d ?? Data(), as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init) ?? "/"
                     self.hits.append(path)
+                    self.headers += String(decoding: d ?? Data(), as: UTF8.self).components(separatedBy: "\r\n").dropFirst().filter { !$0.isEmpty }
                     let (status, type, extra, body) = Self.answer(path)
                     let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\(extra)\r\n"
                     conn.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in conn.cancel() })
@@ -33,6 +35,7 @@ final class FixtureServer: @unchecked Sendable {
     }
 
     func wasAsked(_ path: String) -> Bool { queue.sync { hits.contains(path) } }
+    func count(_ path: String) -> Int { queue.sync { hits.filter { $0 == path }.count } }
     func url(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(port)\(path)")! }
 
     static let filler = (1...60).map { "<p>Paragraph \($0) of plain filler about the harbour, the weather and the timetable of the ferries that cross it.</p>" }.joined()
@@ -54,6 +57,7 @@ final class FixtureServer: @unchecked Sendable {
         case "/jump": return ("200 OK", html, "", page("Jump", "<main><p>A page that tries to open the browser's own pages.</p></main><iframe src=\"jay://saved/1\"></iframe><script>setTimeout(()=>{location.href='jay://saved/1'},200)</script>"))
         case "/popup": return ("200 OK", html, "", page("Popup", "<main><p>A page that opens windows.</p></main><a id=l href=/bread target=_blank>bread</a><script>window.blocked = window.open('/form') === null</script>"))
         case "/big": return ("200 OK", html, "", page("A very long page", "<main><h1>Long</h1>" + (0..<600).map { "<p>Paragraph \($0) of a very long page about harbour \($0), written to be close to the largest text that is kept. \(String(repeating: "Boats come and go with the tide. ", count: 7))</p>" }.joined() + "</main>"))
+        case "/latest": return ("200 OK", "application/json", "", "{\"tag_name\":\"v9.9.9\"}")
         case "/tracker.js": return ("200 OK", "text/javascript", "", "window.tracked = true")
         default:
             if path.hasPrefix("/n/") { let n = path.dropFirst(3); return ("200 OK", html, "", page("Page number \(n)", "<main><h1>Page \(n)</h1><p>Numbered page \(n) about lighthouse \(n).</p>\(filler)</main>")) }

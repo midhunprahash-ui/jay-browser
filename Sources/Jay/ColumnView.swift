@@ -87,7 +87,7 @@ struct ColumnView: View {
         Group {
             if model.isPrivate {
                 Label("Private. Nothing here is saved.", systemImage: "eye.slash").font(.system(size: 12)).foregroundStyle(Color.quiet).padding(.horizontal, 16)
-            } else {
+            } else { HStack(spacing: 0) {
                 Button(action: openMemory) {
                     HStack(spacing: 7) {
                         Circle().fill(browser.settings.memoryEnabled && browser.pausedUntil == nil ? Color.jay : Color.faint).frame(width: 7, height: 7)
@@ -96,6 +96,7 @@ struct ColumnView: View {
                         Spacer(minLength: 0)
                     }.padding(.horizontal, 16).frame(maxHeight: .infinity).contentShape(.rect)
                 }.buttonStyle(.plain).help("Open Memory")
+                if browser.settings.updateNotice, let v = browser.updates.newer { UpdateNote(model: model, version: v) } }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).frame(height: 36)
     }

@@ -17,6 +17,7 @@ import Observation
     var findFailed = false
     var message: String?
     @ObservationIgnored weak var window: NSWindow?
+    @ObservationIgnored var anchors: [UUID: WeakView] = [:]
     @ObservationIgnored var onSelect: () -> Void = {}
     @ObservationIgnored lazy var privateData = WKWebsiteDataStore.nonPersistent()
     @ObservationIgnored private var messageTask: Task<Void, Never>?
@@ -26,8 +27,10 @@ import Observation
     var selected: Tab? { tabs.first { $0.id == selectedID } }
 
     func select(_ t: Tab) {
-        if let old = selected, old !== t { old.flushDwell(); old.lastActive = Date() }
+        let old = selected
+        if let old, old !== t { old.flushDwell(); old.lastActive = Date() }
         selectedID = t.id
+        if old !== t { browser.tell(.activated(from: old), t, in: self) }
         t.wake()
         finding = false
         onSelect()
@@ -44,6 +47,7 @@ import Observation
             t.opener = after.id
             tabs.insert(t, at: at)
         } else { tabs.insert(t, at: t.pinned ? firstLoose : firstLoose) }
+        browser.tell(.opened, t, in: self)
         if s { select(t) } else { t.lastActive = Date(); browser.sessionChanged() }
     }
 
@@ -56,7 +60,7 @@ import Observation
         t.cameFrom = from?.pageID
         insert(t, after: from, select: false)
         _ = t.makeWebView()
-        Task { await browser.blocker.ready(); t.applyBlocking(); t.load(u, typed: typed && from == nil) }
+        Task { await browser.blocker.ready(); await browser.extensionsReady(); t.applyBlocking(); t.load(u, typed: typed && from == nil) }
         if s { select(t) }
         return t
     }
@@ -68,6 +72,7 @@ import Observation
         let wasSelected = t.id == selectedID
         tabs.remove(at: i)
         t.owner = nil
+        browser.tell(.closed(windowToo: false), t, in: self)
         browser.retire(t, from: self)
         guard wasSelected else { return }
         // Go back to where you came from, otherwise to the neighbour.
@@ -84,6 +89,7 @@ import Observation
         guard id != target, let a = tabs.firstIndex(where: { $0.id == id }), let b = tabs.firstIndex(where: { $0.id == target }), tabs[a].pinned == tabs[b].pinned else { return }
         let t = tabs.remove(at: a)
         tabs.insert(t, at: b)
+        browser.tell(.moved(from: a), t, in: self)
         browser.sessionChanged()
     }
 
@@ -92,6 +98,7 @@ import Observation
         tabs.remove(at: i)
         t.pinned.toggle()
         tabs.insert(t, at: tabs.firstIndex { !$0.pinned } ?? tabs.count)
+        browser.tell(.pinned, t, in: self); browser.tell(.moved(from: i), t, in: self)
         browser.sessionChanged()
     }
 

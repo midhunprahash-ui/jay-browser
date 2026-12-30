@@ -50,6 +50,7 @@ import Observation
     @ObservationIgnored fileprivate var needsReading = false
     @ObservationIgnored private var lookedAt = false
     @ObservationIgnored var isProblemPage = false
+    @ObservationIgnored private var showsExtension = false
     @ObservationIgnored fileprivate var failedURL: URL?
     @ObservationIgnored fileprivate var allowedInternal: URL?
     @ObservationIgnored fileprivate var restoring = false
@@ -78,8 +79,12 @@ import Observation
 
     func makeWebView(_ given: WKWebViewConfiguration? = nil) -> JayWebView {
         if let webView { return webView }
-        let c = given ?? WKWebViewConfiguration()
-        if given == nil {
+        var own: WKWebViewConfiguration?
+        if #available(macOS 15.4, *), given == nil, !isPrivate, let url, Self.isExtensionPage(url) { own = browser.extensions?.configuration(for: url) }
+        showsExtension = own != nil
+        let c = given ?? own ?? WKWebViewConfiguration()
+        if #available(macOS 15.4, *), given == nil, own == nil, !isPrivate { c.webExtensionController = browser.extensions?.controller }
+        if given == nil, own == nil {
             c.websiteDataStore = isPrivate ? (owner?.privateData ?? .nonPersistent()) : browser.websiteData
             c.applicationNameForUserAgent = "Version/\(Browser.safariVersion) Safari/605.1.15"
             c.preferences.isElementFullscreenEnabled = true
@@ -109,17 +114,19 @@ import Observation
         return w
     }
 
+    static func isExtensionPage(_ u: URL) -> Bool { u.scheme == "webkit-extension" }
+
     private func watch(_ w: WKWebView) {
         func on<V>(_ k: KeyPath<WKWebView, V>, _ f: @escaping @MainActor (Tab, WKWebView) -> Void) {
             observers.append(w.observe(k, options: [.new]) { [weak self] w, _ in MainActor.assumeIsolated { if let self, self.webView === w { f(self, w) } } })
         }
-        on(\.title) { t, w in if let s = w.title, !s.isEmpty, !t.isProblemPage { t.title = s; t.browser.sessionChanged() } }
-        on(\.isLoading) { t, w in t.isLoading = w.isLoading }
+        on(\.title) { t, w in if let s = w.title, !s.isEmpty, !t.isProblemPage { t.title = s; t.browser.sessionChanged(); t.browser.tell(.title, t, in: t.owner) } }
+        on(\.isLoading) { t, w in t.isLoading = w.isLoading; t.browser.tell(.loading, t, in: t.owner) }
         on(\.estimatedProgress) { t, w in t.progress = w.estimatedProgress }
         on(\.canGoBack) { t, w in t.canGoBack = w.canGoBack }
         on(\.canGoForward) { t, w in t.canGoForward = w.canGoForward }
         on(\.hasOnlySecureContent) { t, w in t.isSecure = w.hasOnlySecureContent }
-        on(\.url) { t, w in t.addressChanged(w.url) }
+        on(\.url) { t, w in t.addressChanged(w.url); t.browser.tell(.address, t, in: t.owner) }
     }
 
     /// Makes the web view if needed and starts whatever this tab should be showing.
@@ -130,6 +137,7 @@ import Observation
         savedState = nil
         Task {
             await browser.blocker.ready()
+            await browser.extensionsReady()
             guard webView === w else { return }
             applyBlocking()
             restoring = true
@@ -143,7 +151,11 @@ import Observation
         url = u
         typedAddress = typed
         if let from { cameFrom = from }
+        // An extension's page and a web page need different web views.
+        let swap = webView != nil && showsExtension != Self.isExtensionPage(u)
+        if swap { drop() }
         let w = makeWebView()
+        if swap { applyBlocking(); owner?.onSelect() }
         if u.scheme == "jay" { allowedInternal = u }
         if u.isFileURL { w.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent()) } else { w.load(URLRequest(url: u)) }
     }
@@ -467,7 +479,7 @@ extension Tab: WKNavigationDelegate {
             allowedInternal = nil
             return (ok ? .allow : .cancel, p)
         }
-        if !["http", "https", "about", "blob", "data", "file"].contains(scheme) {
+        if !["http", "https", "about", "blob", "data", "file", "webkit-extension"].contains(scheme) {
             if main || a.navigationType == .linkActivated { owner?.openElsewhere(u, asked: a.navigationType == .linkActivated) }
             return (.cancel, p)
         }

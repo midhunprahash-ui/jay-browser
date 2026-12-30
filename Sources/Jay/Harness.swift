@@ -7,7 +7,7 @@ import JayCore
 
 /// Runs the real app against local fixtures. Needs JAY_HOME, so it can never touch real data.
 @MainActor enum Harness {
-    enum Mode: String { case selfTest = "--self-test", relaunchTest = "--self-test-relaunch", shots = "--shots", tabs = "--measure-tabs", stall = "--measure-stall", filters = "--measure-filters", sites = "--try-sites" }
+    enum Mode: String { case selfTest = "--self-test", relaunchTest = "--self-test-relaunch", shots = "--shots", tabs = "--measure-tabs", stall = "--measure-stall", filters = "--measure-filters", sites = "--try-sites", extensions = "--test-extensions", realExtension = "--try-extension" }
     static let requested: Mode? = Home.isTest ? CommandLine.arguments.dropFirst().compactMap(Mode.init(rawValue:)).first : nil
     private static var failures = 0
 
@@ -27,6 +27,8 @@ import JayCore
                 case .stall: try await measureStall(app)
                 case .filters: try await measureFilters(app)
                 case .sites: try await trySites(app)
+                case .extensions: if #available(macOS 15.4, *) { try await ExtensionChecks.run(app) } else { print("skipped: needs macOS 15.4") }
+                case .realExtension: if #available(macOS 15.4, *) { try await ExtensionChecks.real(app) }
                 }
             } catch { print("ERROR \(error)"); failures += 1 }
             print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")

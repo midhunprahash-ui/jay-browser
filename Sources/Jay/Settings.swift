@@ -25,6 +25,7 @@ struct Settings: Codable, Equatable {
     var httpsUpgrade = true
     var zoom: [String: Double] = [:]
     var permissions: [String: PermissionChoice] = [:]
+    var updateNotice = true
     var welcomed = false
     var columnWidth: Double = 240
 
@@ -38,7 +39,7 @@ struct Settings: Codable, Equatable {
         drift = v(.drift, z.drift); restoreSession = v(.restoreSession, z.restoreSession); memoryEnabled = v(.memoryEnabled, z.memoryEnabled)
         excludedSites = v(.excludedSites, z.excludedSites); sensitiveSites = v(.sensitiveSites, z.sensitiveSites); blocking = v(.blocking, z.blocking)
         filterUpdates = v(.filterUpdates, z.filterUpdates); unblockedSites = v(.unblockedSites, z.unblockedSites); httpsUpgrade = v(.httpsUpgrade, z.httpsUpgrade)
-        zoom = v(.zoom, z.zoom); permissions = v(.permissions, z.permissions); welcomed = v(.welcomed, z.welcomed); columnWidth = v(.columnWidth, z.columnWidth)
+        zoom = v(.zoom, z.zoom); permissions = v(.permissions, z.permissions); welcomed = v(.welcomed, z.welcomed); columnWidth = v(.columnWidth, z.columnWidth); updateNotice = v(.updateNotice, z.updateNotice)
     }
 }
 

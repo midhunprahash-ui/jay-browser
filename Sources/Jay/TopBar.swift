@@ -24,6 +24,7 @@ struct TopBar: View {
                 .disabled(tab?.canRead != true && tab?.isReader != true)
             IconButton(symbol: tab?.starred == true ? "star.fill" : "star", label: tab?.starred == true ? "Remove star" : "Star this page (Command-D)", active: tab?.starred == true) { model.toggleStar() }
                 .disabled(tab == nil || model.isPrivate)
+            if #available(macOS 15.4, *), !model.isPrivate, let x = browser.extensions { ExtensionButtons(model: model, extensions: x) }
             if !browser.downloads.items.isEmpty {
                 IconButton(symbol: browser.downloads.running.isEmpty ? "arrow.down.circle" : "arrow.down.circle.fill", label: "Downloads", active: browser.downloads.unseen) { showDownloads.toggle(); browser.downloads.unseen = false }
                     .popover(isPresented: $showDownloads, arrowEdge: .bottom) { DownloadsView(downloads: browser.downloads) }

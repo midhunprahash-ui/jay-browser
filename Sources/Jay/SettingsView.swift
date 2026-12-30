@@ -5,12 +5,12 @@ struct SettingsView: View {
     @Bindable var browser: Browser
     let page: Page
     enum Page: String, CaseIterable {
-        case general = "General", memory = "Memory", blocking = "Blocking", sites = "Sites"
-        var symbol: String { switch self { case .general: "gearshape"; case .memory: "text.magnifyingglass"; case .blocking: "hand.raised"; case .sites: "globe" } }
+        case general = "General", memory = "Memory", blocking = "Blocking", extensions = "Extensions", sites = "Sites"
+        var symbol: String { switch self { case .general: "gearshape"; case .memory: "text.magnifyingglass"; case .blocking: "hand.raised"; case .extensions: "puzzlepiece.extension"; case .sites: "globe" } }
     }
 
     var body: some View {
-        Group { switch page { case .general: general; case .memory: memory; case .blocking: blocking; case .sites: sites } }.frame(width: 560, height: page == .general ? 350 : 480)
+        Group { switch page { case .general: general; case .memory: memory; case .blocking: blocking; case .extensions: extensions; case .sites: sites } }.frame(width: 560, height: page == .general ? 410 : 480)
     }
 
     /// The standard Mac settings window, with its pages in the toolbar.
@@ -42,6 +42,7 @@ struct SettingsView: View {
                 Picker("Move idle tabs to Earlier after", selection: $browser.settings.drift) { ForEach(DriftAfter.allCases, id: \.self) { Text($0.label).tag($0) } }
                 Toggle("Reopen tabs when Jay starts", isOn: $browser.settings.restoreSession)
             }
+            Section { Toggle(isOn: $browser.settings.updateNotice) { Text("Tell me about new versions"); small("Asks GitHub once a day which version is the newest. Nothing about you or your browsing is sent, and nothing is installed.") } }
             Section { LabeledContent("Default browser") { Button("Make Jay the Default…") { makeDefaultBrowser() } } }
         }.formStyle(.grouped)
     }
@@ -68,6 +69,11 @@ struct SettingsView: View {
             Section { Toggle(isOn: $browser.settings.httpsUpgrade) { Text("Prefer secure connections"); small("Tries https first and falls back only when a site does not offer it.") } }
             Section("Blocking is off on these sites") { SiteList(sites: $browser.settings.unblockedSites, empty: "None. Turn blocking off for a site from the dot in the address bar.") }
         }.formStyle(.grouped)
+    }
+
+    @ViewBuilder private var extensions: some View {
+        if #available(macOS 15.4, *), let x = browser.extensions { ExtensionSettings(extensions: x) }
+        else { Form { Section { small("Extensions need macOS 15.4 or later.") } }.formStyle(.grouped) }
     }
 
     private var sites: some View {

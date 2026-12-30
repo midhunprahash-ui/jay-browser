@@ -64,6 +64,9 @@ final class GlassHost<V: View>: NSHostingView<V> {
 final class JayWindow: NSWindow {
     var afterLayout: () -> Void = {}
     override func layoutIfNeeded() { super.layoutIfNeeded(); afterLayout() }
+    /// Shortcuts that belong to an extension, after Jay's own menus and the page had their turn.
+    var otherKeys: (NSEvent) -> Bool = { _ in false }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool { super.performKeyEquivalent(with: e) || otherKeys(e) }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
@@ -104,6 +107,12 @@ final class JayWindow: NSWindow {
         w.afterLayout = { [weak self] in self?.placeLights() }  // AppKit puts the buttons back when the title changes.
         root.onLayout = { [weak self] in self?.placeLights() }
         w.contentView = root
+        w.otherKeys = { [weak self] e in
+            guard let self, !model.isPrivate else { return false }
+            if NSApp.mainMenu?.performKeyEquivalent(with: e) == true { return true }
+            if #available(macOS 15.4, *) { return self.browser.extensions?.runCommand(e) ?? false }
+            return false
+        }
 
         let glass = GlassHost(rootView: Glass(model: model))
         glass.sizingOptions = []; glass.safeAreaRegions = []
@@ -112,6 +121,9 @@ final class JayWindow: NSWindow {
         sync()
     }
     required init?(coder: NSCoder) { nil }
+
+    /// Where an extension's popup hangs: its button, or the end of the bar.
+    func anchor(for id: UUID) -> NSView { model.anchors[id]?.view.flatMap { $0.window == nil ? nil : $0 } ?? root.bar.subviews.last ?? root.bar }
 
     func show() { window?.makeKeyAndOrderFront(nil); placeLights() }
 
@@ -146,7 +158,7 @@ final class JayWindow: NSWindow {
     func windowWillClose(_ n: Notification) { browser.windowClosed(self) }
     func windowDidResize(_ n: Notification) { placeLights(); browser.sessionChanged() }
     func windowDidMove(_ n: Notification) { browser.sessionChanged() }
-    func windowDidBecomeKey(_ n: Notification) { placeLights(); model.selected?.lastActive = Date() }
+    func windowDidBecomeKey(_ n: Notification) { placeLights(); browser.tell(.focused, self); model.selected?.lastActive = Date() }
     func windowDidExitFullScreen(_ n: Notification) { placeLights() }
 
     // MARK: Menu actions

@@ -18,6 +18,9 @@ let log = Logger(subsystem: "io.github.midhunprahash-ui.jay", category: "app")
     var icons: [String: NSImage] = [:]
     let blocker = Blocker()
     let downloads = Downloads()
+    let updates = Updates()
+    /// Extensions need macOS 15.4. Nil before that.
+    @ObservationIgnored private(set) lazy var extensionBox: AnyObject? = { if #available(macOS 15.4, *) { return Extensions(browser: self) }; return nil }()
     var windows: [WindowController] = []
     @ObservationIgnored lazy var pages = InternalPages(browser: self)
     @ObservationIgnored var allowLoopback = false
@@ -105,15 +108,17 @@ let log = Logger(subsystem: "io.github.midhunprahash-ui.jay", category: "app")
     func newWindow(isPrivate: Bool = false, frame: NSRect? = nil) -> WindowController {
         let w = WindowController(browser: self, isPrivate: isPrivate, frame: frame)
         windows.append(w)
+        tell(.opened, w)
         w.show()
         return w
     }
 
     func windowClosed(_ w: WindowController) {
         guard !quitting else { return }
-        for t in w.model.tabs { retire(t, from: w.model) }
+        for t in w.model.tabs { tell(.closed(windowToo: true), t, in: w.model); retire(t, from: w.model) }
         w.model.tabs = []
         windows.removeAll { $0 === w }
+        tell(.closed, w)
         sessionChanged()
     }
 
@@ -185,6 +190,7 @@ let log = Logger(subsystem: "io.github.midhunprahash-ui.jay", category: "app")
     }
 
     func sweep(now: Date = Date()) {
+        if settings.updateNotice, !Home.isTest { Task { await updates.askIfDue() } }
         for (id, l) in lingering where l.until < now { l.tab.release(force: true); lingering[id] = nil }
         for w in windows {
             for t in w.model.tabs where t !== w.model.selected {
@@ -280,6 +286,7 @@ let log = Logger(subsystem: "io.github.midhunprahash-ui.jay", category: "app")
                 return t
             }
             // Only the tab in front loads. The others wait until you click them.
+            for t in c.model.tabs { tell(.opened, t, in: c.model) }
             if let t = c.model.tabs.first(where: { $0.id == w.selected }) ?? c.model.tabs.first { c.model.select(t) }
         }
         return true
