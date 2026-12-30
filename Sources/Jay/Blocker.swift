@@ -20,10 +20,11 @@ import Observation
     static let sources = [("easylist", URL(string: "https://easylist.to/easylist/easylist.txt")!), ("easyprivacy", URL(string: "https://easylist.to/easylist/easyprivacy.txt")!)]
     private static let builtInID = "builtin-1"
 
+    private static let folder = Home.folder.appending(path: "Filters", directoryHint: .isDirectory)
+
     init() {
-        let dir = Home.folder.appending(path: "Filters", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        store = WKContentRuleListStore(url: dir)
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        store = WKContentRuleListStore(url: Self.folder)
         loading = Task { await self.load() }
     }
 
@@ -57,33 +58,76 @@ import Observation
             c.httpShouldSetCookies = false
             c.httpAdditionalHeaders = ["User-Agent": "Jay"]
             let session = URLSession(configuration: c)
-            let stamp = Int(Date().timeIntervalSince1970)
-            var ids: [String] = [], made: [WKContentRuleList] = [], rules = 0
+            let work = Self.folder.appending(path: "New", directoryHint: .isDirectory)
+            try? FileManager.default.removeItem(at: work)
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: work) }
             for (name, url) in Self.sources {
                 let (data, response) = try await session.data(from: url)
                 guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 30_000_000 else { throw URLError(.badServerResponse) }
-                let (out, ready) = await Task.detached(priority: .utility) {
-                    let o = FilterConverter.convert(String(decoding: data, as: UTF8.self))
-                    // Turned into Foundation strings here, because WebKit would do it on the main thread.
-                    return (o, o.lists.map { NSString(string: $0) })
-                }.value
-                guard out.converted > 1000 else { throw URLError(.cannotParseResponse) }
-                rules += out.converted
-                for (i, json) in ready.enumerated() {
-                    let id = "\(name)-\(stamp)-\(i)"
-                    if let l = try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json as String) { made.append(l); ids.append(id) }
-                }
+                try data.write(to: work.appending(path: name))
             }
-            let m = Manifest(ids: ids, rules: rules, at: Date(), converter: Self.converter)
+            let m = try await Self.askHelper(work)
+            var made: [WKContentRuleList] = []
+            for id in m.ids { if let l = try await store.contentRuleList(forIdentifier: id) { made.append(l) } }
+            guard !made.isEmpty, made.count == m.ids.count else { throw URLError(.cannotParseResponse) }
             Home.writePrivately(try JSONEncoder().encode(m), to: "filters.json")
             lists = lists.filter { $0.identifier == Self.builtInID } + made
-            ruleCount = rules; updatedAt = m.at
+            ruleCount = m.rules; updatedAt = m.at
             onChange()
-            let keep = Set(ids + [Self.builtInID])
+            let keep = Set(m.ids + [Self.builtInID])
             for id in await store.availableIdentifiers() ?? [] where !keep.contains(id) { try? await store.removeContentRuleList(forIdentifier: id) }
         } catch {
             problem = "The lists could not be updated. The ones Jay already has still work. (\(error.localizedDescription))"
         }
+    }
+
+    // MARK: The helper
+
+    /// WebKit reads a new list on the main thread, about 45 ms for the largest. So a second copy of Jay, with no window,
+    /// turns the downloaded lists into compiled ones and quits. The browser then only opens the finished files.
+    private static func askHelper(_ work: URL) async throws -> Manifest {
+        guard let me = Bundle.main.executableURL else { throw CocoaError(.executableNotLoadable) }
+        return try await Task.detached(priority: .utility) {
+            let p = Process(), out = Pipe()
+            p.executableURL = me
+            p.arguments = [helperOption, work.path]
+            p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            p.qualityOfService = .utility
+            try p.run()
+            let late = DispatchWorkItem { p.terminate() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 180, execute: late)
+            let d = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            late.cancel()
+            guard p.terminationStatus == 0 else { throw URLError(.cannotParseResponse) }
+            return try JSONDecoder().decode(Manifest.self, from: d)
+        }.value
+    }
+
+    nonisolated static let helperOption = "--compile-filters"
+    /// The helper's whole life. Prints a manifest.
+    static func helper(_ work: URL) {
+        Task {
+            do {
+                guard let store = WKContentRuleListStore(url: folder) else { exit(1) }
+                let stamp = Int(Date().timeIntervalSince1970)
+                var ids: [String] = [], rules = 0
+                for (name, _) in sources {
+                    let o = FilterConverter.convert(String(decoding: try Data(contentsOf: work.appending(path: name)), as: UTF8.self))
+                    guard o.converted > 1000 else { exit(1) }
+                    rules += o.converted
+                    for (i, json) in o.lists.enumerated() {
+                        let id = "\(name)-\(stamp)-\(i)"
+                        guard try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) != nil else { exit(1) }
+                        ids.append(id)
+                    }
+                }
+                FileHandle.standardOutput.write(try JSONEncoder().encode(Manifest(ids: ids, rules: rules, at: Date(), converter: converter)))
+                exit(0)
+            } catch { exit(1) }
+        }
+        RunLoop.main.run()
     }
 
     /// Works before any download. Written for Jay: the biggest ad and tracking hosts only.
