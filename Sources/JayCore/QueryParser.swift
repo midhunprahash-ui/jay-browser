@@ -9,6 +9,7 @@ public struct RecallQuery: Equatable, Sendable {
     /// The last word is still being typed, so it matches as a prefix.
     public var lastIsPrefix = true
     public var text: String { terms.joined(separator: " ") }
+    public init(raw: String = "", terms: [String] = []) { self.raw = raw; self.terms = terms }
     public var isEmpty: Bool { terms.isEmpty && range == nil && site == nil }
 }
 
