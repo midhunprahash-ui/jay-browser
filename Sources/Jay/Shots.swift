@@ -35,6 +35,8 @@ import JayCore
         let root = c.window!.contentView as! RootView
         try? await Task.sleep(for: .milliseconds(550))
         await picture(c.window!, pageIn: root.page, web: c.model.selected?.webView, glass: root.over.first, name)
+        // Pictures show the buttons where people see them.
+        Harness.check("window buttons are in place, \(name)", c.window?.standardWindowButton(.closeButton).map { $0.frame.minX == 15 } ?? false)
     }
 
     struct Fake { let host, path, title, body: String; let hours: Double; let hue: UInt32 }

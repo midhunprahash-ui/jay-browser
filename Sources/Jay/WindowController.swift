@@ -62,6 +62,8 @@ final class GlassHost<V: View>: NSHostingView<V> {
 }
 
 final class JayWindow: NSWindow {
+    var afterLayout: () -> Void = {}
+    override func layoutIfNeeded() { super.layoutIfNeeded(); afterLayout() }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
@@ -99,11 +101,7 @@ final class JayWindow: NSWindow {
         root = RootView(column: col, bar: bar)
         root.columnWidth = browser.settings.columnWidth
         root.grip.ended = { [weak self] in guard let self else { return }; browser.settings.columnWidth = root.columnWidth }
-        // AppKit puts the buttons back when the title changes.
-        if let close = w.standardWindowButton(.closeButton) {
-            close.postsFrameChangedNotifications = true
-            NotificationCenter.default.addObserver(self, selector: #selector(lightsMoved), name: NSView.frameDidChangeNotification, object: close)
-        }
+        w.afterLayout = { [weak self] in self?.placeLights() }  // AppKit puts the buttons back when the title changes.
         root.onLayout = { [weak self] in self?.placeLights() }
         w.contentView = root
 
@@ -116,8 +114,6 @@ final class JayWindow: NSWindow {
     required init?(coder: NSCoder) { nil }
 
     func show() { window?.makeKeyAndOrderFront(nil); placeLights() }
-
-    @objc private func lightsMoved(_ n: Notification) { placeLights() }
 
     /// Centres the traffic lights in Jay's 44 point bar.
     private func placeLights() {
@@ -149,7 +145,6 @@ final class JayWindow: NSWindow {
 
     func windowWillClose(_ n: Notification) { browser.windowClosed(self) }
     func windowDidResize(_ n: Notification) { placeLights(); browser.sessionChanged() }
-    func windowDidUpdate(_ n: Notification) { placeLights() }
     func windowDidMove(_ n: Notification) { browser.sessionChanged() }
     func windowDidBecomeKey(_ n: Notification) { placeLights(); model.selected?.lastActive = Date() }
     func windowDidExitFullScreen(_ n: Notification) { placeLights() }

@@ -9,6 +9,6 @@ echo "$(sysctl -n machdep.cpu.brand_string), $(( $(sysctl -n hw.memsize) / 10737
 echo; echo "Recall"; $bin/jay-bench ${1:-10000}
 echo; echo "Launch, after the first"
 JAY_HOME=$homes/launch $bin/Jay --self-test >/dev/null 2>&1 || true
-for i in {1..9}; do JAY_HOME=$homes/launch JAY_TIMING=1 $bin/Jay 2>/dev/null | grep visible; done | tail -8 | awk '{print $4}' | sort -n | awk '{v[NR]=$1} END {printf "window visible: median %d ms, slowest %d ms (%d runs), %s 400 ms\n", v[int((NR+1)/2)], v[NR], NR, v[NR]<400 ? "within" : "MISSES"}'
-echo; echo "Main thread"; JAY_HOME=$homes/stall $bin/Jay --measure-stall 2>/dev/null | grep main
+for i in {1..9}; do JAY_HOME=$homes/launch JAY_TIMING=1 $bin/Jay 2>/dev/null | grep visible; done | tail -8 | awk '{print $4}' | sort -n | awk '{v[NR]=$1} END {printf "window visible: median %d ms, slowest %d ms (%d runs), %s 400 ms\n", v[int((NR+1)/2)], v[NR], NR, (v[NR]<400 ? "within" : "MISSES")}'
+echo; echo "Main thread"; JAY_HOME=$homes/stall $bin/Jay --measure-stall 2>/dev/null | grep -E 'main|FAIL|TIMED'
 echo; echo "Memory"; JAY_HOME=$homes/tabs $bin/Jay --measure-tabs 2>/dev/null | grep -v PASSED

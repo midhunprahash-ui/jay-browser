@@ -313,6 +313,10 @@ import JayCore
         _ = await t.js("document.body.insertAdjacentHTML('beforeend', '<div id=x class=AdSense>x</div><div id=y>y</div>')")
         let shown = await t.js("return ['x', 'y'].map(i => getComputedStyle(document.getElementById(i)).display).join()") as? String
         check("a real EasyList rule hides an advert box and nothing else", shown == "none,block", "\(shown ?? "nothing"), \(t.webView?.url?.absoluteString ?? "no page")")
+        let w = b.windows[0].model.open(URL(string: "https://en.wikipedia.org/wiki/Eurasian_jay")!, from: nil)
+        check("a real article loads and is remembered", await until(25) { w.memory == .saved }, "\(w.memory)")
+        let found = try await b.store.recall.search("jay burying acorns")
+        check("and is found by words from its text", found.hits.first?.url.contains("Eurasian_jay") == true, "\(found.hits.map(\.title))")
         let again = Date(), fresh = Blocker()
         await fresh.ready()
         check("lists load from the cache", fresh.lists.count == b.blocker.lists.count)

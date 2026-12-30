@@ -71,12 +71,19 @@ import Observation
         if browser.settings.suggestions, !window.isPrivate, WebAddress.parse(q) == nil, q.count > 1 {
             suggestTask = Task {
                 try? await Task.sleep(for: .milliseconds(160))
-                guard !Task.isCancelled, let (d, _) = try? await URLSession.shared.data(from: browser.settings.searchEngine.suggestURL(q)), !Task.isCancelled else { return }
+                guard !Task.isCancelled, let (d, _) = try? await Self.plain.data(from: browser.settings.searchEngine.suggestURL(q)), !Task.isCancelled else { return }
                 suggestions = Array(SearchEngine.parseSuggestions(d).filter { $0.lowercased() != q.lowercased() }.prefix(4))
                 rebuild()
             }
         }
     }
+
+    /// No cookies and nothing cached, so typed words are not tied to a sign-in or kept.
+    private static let plain: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never; c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
 
     private func matchesTab(_ t: Tab, _ terms: [String]) -> Bool {
         let hay = QueryParser.tokens(t.displayTitle + " " + (t.liveURL?.host() ?? ""))

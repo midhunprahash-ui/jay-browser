@@ -34,6 +34,18 @@ import Testing
         }
     }
 
+    @Test func firstLettersOfAWord() async throws {
+        try await withStore { s, _ in
+            for p in [octopus, bread] { _ = try await s.remember(p) }
+            let r = s.recall
+            #expect(try await r.search("s").hits.first?.title == bread.title)
+            #expect(try await r.search("octopus s").hits.map(\.title) == [octopus.title])
+            #expect(try await r.search("octopus q").hits.map(\.title) == [octopus.title])
+            // Two letters that start no title still look in the text.
+            #expect(try await r.search("re").hits.isEmpty == false)
+        }
+    }
+
     @Test func savedTextDropsTheRepeatedTitle() {
         #expect(Passages.dropTitle("Menu\nWhy jays hide acorns\nThey forget some.", title: "Why jays hide acorns - Bird Weekly") == "Menu\nThey forget some.")
         #expect(Passages.dropTitle("Why\nText", title: "Why jays") == "Why\nText")

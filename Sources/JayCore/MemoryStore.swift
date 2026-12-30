@@ -99,7 +99,7 @@ public actor MemoryStore {
         CREATE INDEX IF NOT EXISTS earlier_at ON earlier(closed_at);
         CREATE TABLE IF NOT EXISTS icons(host TEXT PRIMARY KEY, png BLOB NOT NULL);
         CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(title, headings, body, content='pages', content_rowid='id',
-          tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+          tokenize='unicode61 remove_diacritics 2', prefix='2 3 4 5');
         CREATE VIRTUAL TABLE IF NOT EXISTS pages_vocab USING fts5vocab('pages_fts', 'row');
         CREATE TRIGGER IF NOT EXISTS pages_ai AFTER INSERT ON pages BEGIN
           INSERT INTO pages_fts(rowid, title, headings, body) VALUES (new.id, new.title, new.headings, new.body); END;

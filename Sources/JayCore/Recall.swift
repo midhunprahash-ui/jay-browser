@@ -218,9 +218,14 @@ public actor Recall {
 
     private func words(_ q: RecallQuery, now: Date) throws -> (hits: [Candidate], strong: Bool) {
         if q.terms.isEmpty { return (q.isEmpty ? [] : try recent(q), !q.isEmpty) }
-        // One letter matches nearly every page, so look at titles only.
-        if q.terms.count == 1, q.terms[0].count == 1 {
-            return (rank(try lexical("title : " + match(q.terms, prefixLast: q.lastIsPrefix), q, .words), now), true)
+        var q = q
+        if q.lastIsPrefix, let last = q.terms.last {
+            // The first letters of a word match nearly every page. Alone they look at titles only,
+            // and after other words a single letter waits until there is more of it.
+            if q.terms.count == 1, last.count <= 2 {
+                let titles = try lexical("title : " + match(q.terms, prefixLast: true), q, .words)
+                if !titles.isEmpty || last.count == 1 { return (rank(titles, now), true) }
+            } else if q.terms.count > 1, last.count == 1 { q.terms.removeLast(); q.lastIsPrefix = false }
         }
         var hits = try lexical(match(q.terms, prefixLast: q.lastIsPrefix), q, .words)
         var strong = !hits.isEmpty
@@ -299,10 +304,13 @@ public actor Recall {
         if case .corrected(let fixed) = hits[0].match { words = fixed.split(separator: " ").map(String.init) }
         let useful = words.filter { !Self.stopwords.contains($0) }
         if !useful.isEmpty { words = useful }
+        var prefix = q.lastIsPrefix
+        // As in `words`: a letter or two is not worth looking for in the text.
+        if prefix, let last = words.last, last == q.terms.last, last.count <= (words.count == 1 ? 2 : 1) { words.removeLast(); prefix = false }
         var passages: [Int64: String] = [:]
         if !words.isEmpty {
             // The body only: a title match still shows the start of the text.
-            let expr = "body : (" + match(words, prefixLast: q.lastIsPrefix, joiner: " OR ") + ")"
+            let expr = "body : (" + match(words, prefixLast: prefix, joiner: " OR ") + ")"
             for (id, s) in try db.query("SELECT rowid,snippet(pages_fts,2,char(2),char(3),'…',36) FROM pages_fts WHERE pages_fts MATCH ? AND rowid IN (\(ids))",
                                         [.text(expr)], { ($0.int(0), $0.text(1)) }) { passages[id] = s }
         }

@@ -39,10 +39,11 @@ t = clock.now
 await store.recall.warm()
 print(String(format: "warming up after launch: %.0f ms, in the background", ms(clock.now - t)))
 
+var slow: [(Double, String)] = []
 /// Every keystroke of a query, as Recall runs it.
 func keystrokes(_ q: String) async throws -> [Double] {
     var out: [Double] = []
-    for n in 1...q.count { let s = clock.now; _ = try await store.recall.search(String(q.prefix(n))); out.append(ms(clock.now - s)) }
+    for n in 1...q.count { let s = clock.now; _ = try await store.recall.search(String(q.prefix(n))); out.append(ms(clock.now - s)); slow.append((out.last!, String(q.prefix(n)))) }
     return out
 }
 var typing: [Double] = [], common: [Double] = [], typo: [Double] = [], filtered: [Double] = [], meaning: [Double] = []
@@ -52,6 +53,7 @@ for _ in 0..<40 { var w = Array(words[200 + dice.next(3000)] + "kalo"); w.swapAt
 for i in 0..<40 { let s = clock.now; _ = try await store.recall.search("\(words[dice.next(300)]) \(["last month", "yesterday", "on site12.example", "in march"][i % 4])"); filtered.append(ms(clock.now - s)) }
 for i in 0..<30 { let a = try await store.recall.search("\(real[i % real.count]) \(real[(i + 7) % real.count])"); let s = clock.now; _ = try await store.recall.deepen(a); meaning.append(ms(clock.now - s)) }
 show("every keystroke, three-word queries", typing, target: 30)
+if CommandLine.arguments.contains("--slowest") { for x in slow.sorted(by: { $0.0 > $1.0 }).prefix(12) { print(String(format: "    %.1f ms  %@", x.0, x.1)) } }
 show("the most common words", common, target: 30)
 show("misspelled words", typo, target: 30)
 show("with a time or site filter", filtered, target: 30)
