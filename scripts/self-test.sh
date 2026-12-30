@@ -11,4 +11,5 @@ trap 'rm -rf "$home"' EXIT
 failed=0
 JAY_HOME=$home $bin --self-test 2>&1 || failed=1
 JAY_HOME=$home $bin --self-test-relaunch 2>&1 || failed=1
+JAY_HOME=$home/extensions $bin --test-extensions 2>&1 || failed=1
 exit $failed

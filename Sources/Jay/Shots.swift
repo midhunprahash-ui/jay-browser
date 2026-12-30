@@ -111,6 +111,23 @@ import JayCore
 
         app.showMemory(nil); try await Task.sleep(for: .milliseconds(700)); if let w = app.memoryPanel { await picture(w, "memory-light"); w.close() }
         app.showSettings(nil); try await Task.sleep(for: .milliseconds(700)); if let w = app.settingsPanel { await picture(w, "settings-light"); w.close() }
+        if #available(macOS 15.4, *), let x = b.extensions {
+            let d = Home.folder.appending(path: "sample"), s = try FixtureServer()
+            await s.start()
+            try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            for (n, t) in ExtensionChecks.files { try t.replacingOccurrences(of: "\"Fixture\"", with: "\"Sample extension\"").write(to: d.appending(path: n), atomically: true, encoding: .utf8) }
+            x.answer = { _, _ in true }
+            let e = try await x.add(d, over: nil)
+            b.updates.source = s.url("/latest"); b.updates.current = "0.1.0"; await b.updates.askIfDue()
+            m.select(m.tabs[0]); await shoot(c, "extension-light")
+            app.showSettings(nil)
+            if let w = app.settingsPanel, let t = w.contentViewController as? NSTabViewController { t.selectedTabViewItemIndex = 3; try await Task.sleep(for: .milliseconds(900)); await picture(w, "settings-extensions-light"); w.close() }
+            let n = NSHostingView(rootView: UpdateNote.card(version: "0.2.0")); n.frame.size = n.fittingSize
+            let w = NSWindow(contentRect: n.frame, styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = n
+            w.orderFront(nil); try await Task.sleep(for: .milliseconds(300)); await picture(w, "update-light"); w.close()
+            b.updates.hide()
+            if let e { await x.remove(e.id) }
+        }
         for i in 0..<3 { b.welcomeStep = i; m.welcome = true; await shoot(c, "first-run-\(i + 1)"); m.welcome = false; try await Task.sleep(for: .milliseconds(200)) }
         for t in m.tabs { m.close(t) }
         b.icons = Dictionary(uniqueKeysWithValues: Set(pages.map(\.host)).map { h in (h, icon(pages.first { $0.host == h }!)) })

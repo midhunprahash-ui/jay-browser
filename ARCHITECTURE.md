@@ -31,6 +31,10 @@ A tab outlives its web view. When a background tab is released, Jay keeps its ad
 
 Saved copies, the reader and page source are served from `jay://` with a strict content policy. Web pages cannot open those addresses.
 
+**Extensions** wraps `WKWebExtensionController`. An extension is copied into the data folder and checked for links and size, then loaded only with the permissions a person agreed to. `Tab` and `WindowController` answer WebKit's questions about tabs and windows, and leave out private windows and everything on `jay://`. Private tabs never get the controller.
+
+**Blocker** starts a second copy of Jay with no window to compile new filter lists, because WebKit reads them on the main thread. The browser then opens the finished files.
+
 ## Data folder
 
 `JAY_HOME` moves all of Jay's files to another folder and keeps cookies in memory only. The tests, screenshots and benchmarks need it set, and will not run without it.

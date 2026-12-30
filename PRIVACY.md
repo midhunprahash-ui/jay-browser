@@ -12,6 +12,8 @@ Jay has no account, no telemetry and no server. What it remembers is kept on you
 | Tabs in Earlier, with their back and forward history | the same database | When a tab closes |
 | Site icons | the same database | When a page is saved |
 | Open tabs | `session.plist` | While Jay is open, so that they come back |
+| Extensions you add, and what you allowed them | `Extensions` and `extensions.json` | When you add one |
+| When Jay last asked about a new version, and the answer | `updates.json` | Once a day |
 | Settings, including your lists of sites | `settings.json` | When you change them |
 
 Files are readable only by your user account. They are not encrypted by Jay. Turn on FileVault if someone else could reach your disk.
@@ -33,7 +35,7 @@ If a page shows a password field only after it was saved, for example in a pop-u
 
 Forgetting a page, a site, an hour, a day or everything deletes the text, the index, the visits and the Earlier entries, then rewrites the database file so that the old contents are not left in it. It cannot reach backups such as Time Machine, or copies you exported.
 
-A tab that is still open stays open, and its address stays in the session file until you close it. Forgetting does not clear cookies or WebKit's caches.
+A tab that is still open stays open, and its address stays in the session file until you close it. Forgetting does not clear what extensions stored; removing an extension does. It does not clear cookies or WebKit's caches.
 
 ## What Jay sends
 
@@ -41,7 +43,10 @@ Pages you open contact whatever servers they use, as in any browser. Apart from 
 
 - **Site icons.** It asks the site you are visiting for its icon, without cookies.
 - **Filter lists.** About every five days it downloads EasyList and EasyPrivacy from easylist.to. You can turn this off in Settings.
+- **New versions.** At most once a day it asks GitHub which version of Jay is the newest. It sends no version, no identifier and no cookies, only the name "Jay". GitHub sees your network address, as any site does. You can turn this off in Settings.
 - **Search suggestions.** Off unless you turn them on. Then what you type in Recall goes to your search engine as you type, without cookies, and never from a private window.
+
+Extensions you add can make requests of their own, to any site you let them see.
 
 macOS may make requests of its own, for example to check certificates or to look for fraudulent sites.
 

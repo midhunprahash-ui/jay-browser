@@ -1,6 +1,6 @@
 cask "jay-browser" do
-  version "0.1.1"
-  sha256 "5fa15a78045aad9b0f46331feba237a49b8d477c965a6ede37e04d47f527fc2c"
+  version "0.2.0"
+  sha256 "dff2e78970bb7830c810ee913312ab914a5f1008542b42ac17e982bd36e6efc1"
 
   url "https://github.com/midhunprahash-ui/jay-browser/releases/download/v#{version}/Jay.zip"
   name "Jay"

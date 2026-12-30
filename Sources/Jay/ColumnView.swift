@@ -92,9 +92,9 @@ struct ColumnView: View {
                     HStack(spacing: 7) {
                         Circle().fill(browser.settings.memoryEnabled && browser.pausedUntil == nil ? Color.jay : Color.faint).frame(width: 7, height: 7)
                         Text(browser.pausedUntil != nil ? "Memory paused" : !browser.settings.memoryEnabled ? "Memory off" : browser.pageCount == 1 ? "1 page remembered" : "\(browser.pageCount.formatted()) pages remembered")
-                            .font(.system(size: 12)).foregroundStyle(Color.quiet)
+                            .font(.system(size: 12)).foregroundStyle(Color.quiet).lineLimit(1)
                         Spacer(minLength: 0)
-                    }.padding(.horizontal, 16).frame(maxHeight: .infinity).contentShape(.rect)
+                    }.padding(.leading, 16).frame(maxHeight: .infinity).contentShape(.rect)
                 }.buttonStyle(.plain).help("Open Memory")
                 if browser.settings.updateNotice, let v = browser.updates.newer { UpdateNote(model: model, version: v) } }
             }

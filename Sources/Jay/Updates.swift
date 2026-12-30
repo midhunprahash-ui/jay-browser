@@ -48,22 +48,30 @@ import JayCore
 struct UpdateNote: View {
     let model: WindowModel, version: String
     @State private var open = false
-    @State private var copied = false
     var body: some View {
         Button("Update") { open.toggle() }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.jay).padding(.horizontal, 16).frame(maxHeight: .infinity).contentShape(.rect)
             .help("Jay \(version) is out").accessibilityLabel("Jay \(version) is out")
             .popover(isPresented: $open, arrowEdge: .top) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Jay \(version) is out").font(.system(size: 13, weight: .semibold))
-                    Text("Run this in Terminal to update. Your tabs and memory stay as they are.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text(Updates.command).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
-                    HStack {
-                        Button(copied ? "Copied" : "Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(Updates.command, forType: .string); copied = true }.keyboardShortcut(.defaultAction)
-                        Button("What’s New") { open = false; model.open(Updates.page, from: nil) }
-                        Spacer()
-                        Button("Skip This Version") { open = false; model.browser.updates.hide() }
-                    }.controlSize(.small)
-                }.padding(14).frame(width: 340)
+                UpdateCard(version: version, news: { open = false; model.open(Updates.page, from: nil) }, skip: { open = false; model.browser.updates.hide() })
             }
+    }
+    static func card(version: String) -> some View { UpdateCard(version: version, news: {}, skip: {}) }
+}
+
+private struct UpdateCard: View {
+    let version: String, news: () -> Void, skip: () -> Void
+    @State private var copied = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Jay \(version) is out").font(.system(size: 13, weight: .semibold))
+            Text("Run this in Terminal to update. Your tabs and memory stay as they are.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Updates.command).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
+            HStack {
+                Button(copied ? "Copied" : "Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(Updates.command, forType: .string); copied = true }.keyboardShortcut(.defaultAction)
+                Button("What’s New", action: news)
+                Spacer()
+                Button("Skip This Version", action: skip)
+            }.controlSize(.small)
+        }.padding(14).frame(width: 370)
     }
 }

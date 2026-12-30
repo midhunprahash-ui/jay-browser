@@ -76,7 +76,7 @@ struct ExtensionSettings: View {
             Section {
                 if extensions.entries.isEmpty { Text("No extensions yet. Many made for Chrome or Safari work, some only in part.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
                 ForEach(extensions.entries) { e in row(e) }
-            } footer: { Text("Extensions never run in private windows and cannot see what Jay remembers.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+            } footer: { Text("Extensions never run in private windows and cannot see what Jay remembers.").font(.system(size: 11.5)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
         }.formStyle(.grouped)
         .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, presenting: removing) { e in
             Button("Remove", role: .destructive) { Task { await extensions.remove(e.id) } }
