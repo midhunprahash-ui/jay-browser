@@ -3,14 +3,30 @@ import JayCore
 
 struct SettingsView: View {
     @Bindable var browser: Browser
-    @State private var tab = 0
+    let page: Page
+    enum Page: String, CaseIterable {
+        case general = "General", memory = "Memory", blocking = "Blocking", sites = "Sites"
+        var symbol: String { switch self { case .general: "gearshape"; case .memory: "text.magnifyingglass"; case .blocking: "hand.raised"; case .sites: "globe" } }
+    }
+
     var body: some View {
-        TabView(selection: $tab) {
-            general.tabItem { Label("General", systemImage: "gearshape") }.tag(0)
-            memory.tabItem { Label("Memory", systemImage: "text.magnifyingglass") }.tag(1)
-            blocking.tabItem { Label("Blocking", systemImage: "hand.raised") }.tag(2)
-            sites.tabItem { Label("Sites", systemImage: "globe") }.tag(3)
-        }.frame(width: 560, height: 470)
+        Group { switch page { case .general: general; case .memory: memory; case .blocking: blocking; case .sites: sites } }.frame(width: 560, height: page == .general ? 350 : 480)
+    }
+
+    /// The standard Mac settings window, with its pages in the toolbar.
+    static func window(_ b: Browser) -> NSWindow {
+        let t = NSTabViewController()
+        t.tabStyle = .toolbar
+        for p in Page.allCases {
+            let h = NSHostingController(rootView: SettingsView(browser: b, page: p)), i = NSTabViewItem(viewController: h)
+            h.title = p.rawValue; h.sizingOptions = .preferredContentSize
+            i.label = p.rawValue; i.image = NSImage(systemSymbolName: p.symbol, accessibilityDescription: nil)
+            t.addTabViewItem(i)
+        }
+        let w = NSWindow(contentViewController: t)
+        w.styleMask = [.titled, .closable]; w.toolbarStyle = .preference; w.isReleasedWhenClosed = false; w.tabbingMode = .disallowed
+        w.center()
+        return w
     }
 
     private func small(_ s: String) -> some View { Text(s).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }

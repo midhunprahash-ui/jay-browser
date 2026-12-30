@@ -19,6 +19,13 @@ public enum Passages {
         return out
     }
 
+    /// Pages repeat their title as a heading. The saved text does not need it twice.
+    public static func dropTitle(_ body: String, title: String) -> String {
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false)
+        if let i = lines.prefix(4).firstIndex(where: { $0.count > 7 && title.lowercased().hasPrefix($0.lowercased()) }) { lines.remove(at: i) }
+        return lines.joined(separator: "\n")
+    }
+
     public static func hash(_ text: String) -> String {
         SHA256.hash(data: Data(text.lowercased().utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
@@ -47,6 +54,8 @@ public struct Vocabulary: Sendable {
 
     public init() {}
     public var count: Int { known.count }
+    /// Short words are not kept, so for them the answer is always yes.
+    public func contains(_ w: String) -> Bool { w.utf8.count < 4 || w.utf8.count > 24 || known.contains(w) }
 
     public mutating func insert(_ word: String) {
         let u = Array(word.utf8)

@@ -157,7 +157,7 @@ private struct EarlierRow: View {
             SiteIcon(image: model.browser.icon(for: host), host: WebAddress.displayHost(url)).saturation(days < 1 ? 0.8 : 0.35).opacity(days < 1 ? 0.9 : 0.75)
             Text(item.title).font(.system(size: 13)).foregroundStyle(tone).lineLimit(1)
             Spacer(minLength: 0)
-            Text(item.closedAt.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Color.faint).fixedSize().opacity(over ? 1 : 0)
+            if over { Text(item.closedAt.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Color.faint).fixedSize() }
         }
         .padding(.horizontal, 8).frame(height: 28)
         .background(over ? Color.hover : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect).onHover { over = $0 }

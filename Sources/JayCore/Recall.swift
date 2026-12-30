@@ -19,7 +19,10 @@ public struct RecallHit: Identifiable, Sendable, Equatable {
     /// One line of the passage as it stands on the page, for finding it again there.
     public var anchor: String {
         let lines = passage.split(separator: "\n")
-        let line = lines.first { $0.contains("\u{2}") } ?? lines.max { $0.count < $1.count } ?? ""
+        // The line with the most different matched words, and the earliest of those.
+        func matched(_ l: Substring) -> Int { Set(l.split(separator: "\u{2}", omittingEmptySubsequences: false).dropFirst().compactMap { $0.split(separator: "\u{3}").first?.lowercased() }).count }
+        let counts = lines.map(matched), most = counts.max() ?? 0
+        let line = most > 0 ? lines[counts.firstIndex(of: most)!] : lines.max { $0.count < $1.count } ?? ""
         return line.filter { !"\u{2}\u{3}\u{2026}".contains($0) }.trimmingCharacters(in: .whitespaces)
     }
 }
@@ -127,8 +130,35 @@ public actor Recall {
     private static let stopwords: Set<String> = ["the", "a", "an", "and", "or", "of", "to", "in", "is", "it", "that", "this", "for", "on", "with", "about",
                                                  "was", "are", "i", "how", "what", "why", "when", "who", "where", "did", "do", "does", "page", "article", "one", "from", "at", "by"]
 
-    private static func match(_ terms: [String], prefixLast: Bool, joiner: String = " ") -> String {
-        terms.enumerated().map { "\"\($1)\"" + (prefixLast && $0 == terms.count - 1 ? "*" : "") }.joined(separator: joiner)
+    private func match(_ terms: [String], prefixLast: Bool, joiner: String = " AND ") -> String {
+        terms.enumerated().map { i, t in
+            let last = prefixLast && i == terms.count - 1
+            let forms = Self.forms(t).filter { vocabulary?.contains($0) ?? true }
+            return "(" + (["\"\(t)\"" + (last ? "*" : "")] + forms.map { "\"\($0)\"" }).joined(separator: " OR ") + ")"
+        }.joined(separator: joiner)
+    }
+
+    /// Other endings of an English word, so "octopus arms" finds "octopuses" and "arm".
+    /// Done at query time: a stemmed index would stop half-typed words from matching.
+    static func forms(_ t: String) -> [String] {
+        guard t.count >= 3, t.utf8.allSatisfy({ $0 >= 97 && $0 <= 122 }) else { return [] }
+        var stems: Set<String> = [t]
+        if t.hasSuffix("ies"), t.count > 4 { stems.insert(t.dropLast(3) + "y") }
+        if t.hasSuffix("es"), t.count > 4 { stems.insert(String(t.dropLast(2))) }
+        if t.hasSuffix("s"), !t.hasSuffix("ss"), !t.hasSuffix("us"), !t.hasSuffix("is"), t.count > 3 { stems.insert(String(t.dropLast())) }
+        for end in ["ing", "ed"] where t.hasSuffix(end) && t.count >= end.count + 3 {
+            let s = String(t.dropLast(end.count))
+            stems.insert(s); stems.insert(s + "e")
+            if let a = s.last, s.dropLast().last == a { stems.insert(String(s.dropLast())) }
+        }
+        var out: Set<String> = []
+        for s in stems {
+            out.formUnion([s, s + "s", s + "es", s + "ed", s + "ing"])
+            if s.hasSuffix("e") { out.formUnion([s + "d", s.dropLast() + "ing"]) }
+            if s.hasSuffix("y") { out.insert(s.dropLast() + "ies") }
+        }
+        out.remove(t)
+        return out.sorted()
     }
 
     private func filter(_ q: RecallQuery) -> (String, [SQLValue]) {
@@ -190,26 +220,26 @@ public actor Recall {
         if q.terms.isEmpty { return (q.isEmpty ? [] : try recent(q), !q.isEmpty) }
         // One letter matches nearly every page, so look at titles only.
         if q.terms.count == 1, q.terms[0].count == 1 {
-            return (rank(try lexical("title : " + Self.match(q.terms, prefixLast: q.lastIsPrefix), q, .words), now), true)
+            return (rank(try lexical("title : " + match(q.terms, prefixLast: q.lastIsPrefix), q, .words), now), true)
         }
-        var hits = try lexical(Self.match(q.terms, prefixLast: q.lastIsPrefix), q, .words)
+        var hits = try lexical(match(q.terms, prefixLast: q.lastIsPrefix), q, .words)
         var strong = !hits.isEmpty
         if hits.isEmpty {
             // Fix the words nobody has ever seen.
             var fixed = q.terms, changed = false
             for (i, t) in q.terms.enumerated() where t.count >= 4 {
                 let isLast = q.lastIsPrefix && i == q.terms.count - 1
-                if try db.query("SELECT 1 FROM pages_fts WHERE pages_fts MATCH ? LIMIT 1", [.text(Self.match([t], prefixLast: isLast))], { _ in 1 }).isEmpty,
+                if try db.query("SELECT 1 FROM pages_fts WHERE pages_fts MATCH ? LIMIT 1", [.text(match([t], prefixLast: isLast))], { _ in 1 }).isEmpty,
                    let c = loadedVocabulary().closest(to: t) { fixed[i] = c; changed = true }
             }
             if changed {
-                hits = try lexical(Self.match(fixed, prefixLast: false), q, .corrected(fixed.joined(separator: " ")))
+                hits = try lexical(match(fixed, prefixLast: false), q, .corrected(fixed.joined(separator: " ")))
                 strong = !hits.isEmpty
             }
             if hits.isEmpty {
                 let useful = fixed.filter { !Self.stopwords.contains($0) }
                 if useful.count > 1 || (useful.count == 1 && fixed.count > 1) {
-                    hits = try lexical(Self.match(useful, prefixLast: q.lastIsPrefix && !changed, joiner: " OR "), q, .words)
+                    hits = try lexical(match(useful, prefixLast: q.lastIsPrefix && !changed, joiner: " OR "), q, .words)
                 }
             }
         }
@@ -233,7 +263,7 @@ public actor Recall {
     public func deepen(_ first: RecallAnswer, limit: Int = 12, now: Date = Date()) async throws -> RecallAnswer {
         let q = first.query
         guard q.text.count >= 6, q.terms.count >= 2 || q.text.count >= 8, let v = await embedder.vector(q.text) else { return first }
-        let near = loadedVectors().nearest(v, limit: 24, minimum: 0.3)
+        let near = loadedVectors().nearest(v, limit: 24, minimum: first.strong ? 0.42 : 0.3)
         guard !near.isEmpty else { return first }
         let (f, args) = filter(q)
         let ids = near.map { String($0.page) }.joined(separator: ",")
@@ -272,7 +302,7 @@ public actor Recall {
         var passages: [Int64: String] = [:]
         if !words.isEmpty {
             // The body only: a title match still shows the start of the text.
-            let expr = "body : (" + Self.match(words, prefixLast: q.lastIsPrefix, joiner: " OR ") + ")"
+            let expr = "body : (" + match(words, prefixLast: q.lastIsPrefix, joiner: " OR ") + ")"
             for (id, s) in try db.query("SELECT rowid,snippet(pages_fts,2,char(2),char(3),'…',36) FROM pages_fts WHERE pages_fts MATCH ? AND rowid IN (\(ids))",
                                         [.text(expr)], { ($0.int(0), $0.text(1)) }) { passages[id] = s }
         }

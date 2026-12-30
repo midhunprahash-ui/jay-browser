@@ -1,0 +1,11 @@
+{
+  "name": "jay-browser",
+  "version": "0.1.0",
+  "description": "Installs Jay, a Mac browser that remembers what you read.",
+  "license": "MPL-2.0",
+  "repository": "github:midhunprahash-ui/jay-browser",
+  "homepage": "https://github.com/midhunprahash-ui/jay-browser",
+  "bin": { "jay-browser": "bin/jay-browser.mjs" },
+  "files": ["bin"],
+  "engines": { "node": ">=18" }
+}

@@ -67,6 +67,7 @@ import Observation
 
     var liveURL: URL? { InternalPages.liveURL(url) ?? url }
     var isInternal: Bool { url?.scheme == "jay" }
+    var isReader: Bool { isInternal && url?.host() == "reader" }
     var displayTitle: String {
         if !title.isEmpty { return title }
         let h = WebAddress.displayHost(url)
@@ -401,7 +402,7 @@ import Observation
     func reveal(_ anchor: String) { pendingAnchor = anchor; if webView != nil, !isLoading { revealAnchor() } else { wake() } }
 
     func openReader() {
-        if isInternal { webView?.goBack(); return }
+        if isReader { webView?.goBack(); return }
         Task {
             guard let d = await js("return __jay.blocks()") as? [String: Any], let html = InternalPages.reader(d) else {
                 owner?.say("There is no article to read on this page."); return
@@ -508,7 +509,7 @@ extension Tab: WKNavigationDelegate {
         playingFrames = []; isPlaying = false; hasUnsavedText = false; canRead = false; revealed = false
         if icon != nil, let h = url?.host(), browser.icon(for: h) == nil { icon = nil }
         pageBegan(from: from)
-        if isProblemPage { needsReading = false }
+        if isProblemPage { needsReading = false; memory = .off(.notWeb) }
         w.pageZoom = browser.settings.zoom[liveURL?.host() ?? ""] ?? 1
         updateStar()
     }

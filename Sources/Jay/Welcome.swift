@@ -82,21 +82,49 @@ enum Bird {
     /// In a 100 by 100 box, y up, facing right.
     static func draw(in g: CGContext) {
         func fill(_ p: CGPath, _ v: UInt32) { g.addPath(p); g.setFillColor(Theme.rgb(v).cgColor); g.fillPath() }
+        // Crest, crown, brow, throat and chest in one outline.
         let head = CGMutablePath()
-        head.move(to: CGPoint(x: 20, y: 4))
-        head.addLine(to: CGPoint(x: 72, y: 4))
-        head.addCurve(to: CGPoint(x: 76, y: 52), control1: CGPoint(x: 80, y: 18), control2: CGPoint(x: 82, y: 38))
-        head.addCurve(to: CGPoint(x: 46, y: 76), control1: CGPoint(x: 71, y: 67), control2: CGPoint(x: 60, y: 75))
-        head.addLine(to: CGPoint(x: 6, y: 96))
-        head.addCurve(to: CGPoint(x: 20, y: 4), control1: CGPoint(x: 18, y: 66), control2: CGPoint(x: 24, y: 40))
+        head.move(to: CGPoint(x: 18, y: 6))
+        head.addCurve(to: CGPoint(x: 5, y: 95), control1: CGPoint(x: 27, y: 38), control2: CGPoint(x: 22, y: 68))
+        head.addLine(to: CGPoint(x: 48, y: 81))
+        head.addCurve(to: CGPoint(x: 79, y: 52), control1: CGPoint(x: 66, y: 80), control2: CGPoint(x: 77, y: 68))
+        head.addCurve(to: CGPoint(x: 72, y: 6), control1: CGPoint(x: 81, y: 36), control2: CGPoint(x: 78, y: 20))
         head.closeSubpath()
         fill(head, 0x2F6FDE)
         g.saveGState(); g.addPath(head); g.clip()
-        fill(poly([(0, 0), (90, 0), (90, 26), (58, 34), (30, 20)]), 0xF7F4EC)
-        fill(poly([(0, 100), (46, 76), (30, 58), (12, 66)]), 0x1D4FAE)
-        fill(poly([(34, 50), (90, 56), (90, 44), (50, 40)]), 0x15233F)
+        // The far side of the crest.
+        fill(poly([(0, 100), (48, 81), (33, 63), (19, 60)]), 0x1D4FAE)
+        // Pale cheek and throat, then the dark collar under them.
+        let cheek = CGMutablePath()
+        cheek.move(to: CGPoint(x: 90, y: 50)); cheek.addLine(to: CGPoint(x: 50, y: 50))
+        cheek.addCurve(to: CGPoint(x: 90, y: 18), control1: CGPoint(x: 42, y: 30), control2: CGPoint(x: 62, y: 16))
+        cheek.closeSubpath()
+        g.addPath(cheek); g.setStrokeColor(Theme.rgb(0x15233F).cgColor); g.setLineWidth(11); g.strokePath()
+        fill(cheek, 0xD9E4F7)
         g.restoreGState()
-        fill(poly([(74, 57), (99, 45), (75, 40)]), 0x15233F)
-        g.setFillColor(Theme.rgb(0xF7F4EC).cgColor); g.fillEllipse(in: CGRect(x: 58, y: 52, width: 7.5, height: 7.5))
+        // Beak and eye line are one stroke of dark ink.
+        fill(poly([(49, 54), (77, 60), (99, 48), (77, 41), (60, 46)]), 0x15233F)
+        g.setFillColor(Theme.rgb(0xF7F4EC).cgColor); g.fillEllipse(in: CGRect(x: 56, y: 58, width: 9, height: 9))
+        g.setFillColor(Theme.rgb(0x15233F).cgColor); g.fillEllipse(in: CGRect(x: 59, y: 60, width: 5, height: 5))
+    }
+
+    /// The app icon: the bird on a paper tile, in the size and margins macOS expects.
+    static func icon(_ px: Int) -> Data? {
+        guard let g = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let k = CGFloat(px) / 1024
+        g.scaleBy(x: k, y: k)
+        let tile = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 185, cornerHeight: 185, transform: nil)
+        g.saveGState(); g.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 20 * k, color: CGColor(gray: 0, alpha: 0.3)); g.addPath(tile); g.setFillColor(Theme.rgb(0xF7F4EC).cgColor); g.fillPath(); g.restoreGState()
+        g.addPath(tile); g.clip()
+        g.translateBy(x: 196, y: 62); g.scaleBy(x: 6.6, y: 6.6)
+        draw(in: g)
+        return g.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    }
+
+    /// `Jay --write-icon folder` fills an .iconset for the build script.
+    static func writeIconset(_ dir: URL) throws {
+        for (n, s) in [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1), (512, 2)] {
+            try icon(n * s)?.write(to: dir.appending(path: "icon_\(n)x\(n)\(s == 2 ? "@2x" : "").png"))
+        }
     }
 }

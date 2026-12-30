@@ -99,6 +99,11 @@ final class JayWindow: NSWindow {
         root = RootView(column: col, bar: bar)
         root.columnWidth = browser.settings.columnWidth
         root.grip.ended = { [weak self] in guard let self else { return }; browser.settings.columnWidth = root.columnWidth }
+        // AppKit puts the buttons back when the title changes.
+        if let close = w.standardWindowButton(.closeButton) {
+            close.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(lightsMoved), name: NSView.frameDidChangeNotification, object: close)
+        }
         root.onLayout = { [weak self] in self?.placeLights() }
         w.contentView = root
 
@@ -112,12 +117,15 @@ final class JayWindow: NSWindow {
 
     func show() { window?.makeKeyAndOrderFront(nil); placeLights() }
 
+    @objc private func lightsMoved(_ n: Notification) { placeLights() }
+
     /// Centres the traffic lights in Jay's 44 point bar.
     private func placeLights() {
         guard let w = window, !w.styleMask.contains(.fullScreen), let close = w.standardWindowButton(.closeButton), let bar = close.superview else { return }
         for (i, k) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
             guard let b = w.standardWindowButton(k) else { continue }
-            b.setFrameOrigin(NSPoint(x: 15 + CGFloat(i) * 20, y: bar.bounds.height - 22 - b.frame.height / 2))
+            let p = NSPoint(x: 15 + CGFloat(i) * 20, y: bar.bounds.height - 22 - b.frame.height / 2)
+            if b.frame.origin != p { b.setFrameOrigin(p) }
         }
     }
 
@@ -141,6 +149,7 @@ final class JayWindow: NSWindow {
 
     func windowWillClose(_ n: Notification) { browser.windowClosed(self) }
     func windowDidResize(_ n: Notification) { placeLights(); browser.sessionChanged() }
+    func windowDidUpdate(_ n: Notification) { placeLights() }
     func windowDidMove(_ n: Notification) { browser.sessionChanged() }
     func windowDidBecomeKey(_ n: Notification) { placeLights(); model.selected?.lastActive = Date() }
     func windowDidExitFullScreen(_ n: Notification) { placeLights() }
@@ -193,7 +202,7 @@ final class JayWindow: NSWindow {
         case #selector(goBackward): return t?.canGoBack == true
         case #selector(goOnward): return t?.canGoForward == true
         case #selector(reloadPage), #selector(reloadFresh), #selector(copyAddress), #selector(printPage), #selector(findOnPage), #selector(zoomIn), #selector(zoomOut), #selector(zoomReset), #selector(viewSource), #selector(openInspector): return t != nil
-        case #selector(openReader): return t?.canRead == true || t?.isInternal == true
+        case #selector(openReader): return t?.canRead == true || t?.isReader == true
         case #selector(stopLoad): return t?.isLoading == true
         case #selector(toggleStar): i.title = t?.starred == true ? "Remove Star" : "Star This Page"; return t != nil && !model.isPrivate
         case #selector(togglePin): i.title = t?.pinned == true ? "Unpin Tab" : "Pin Tab"; return t != nil

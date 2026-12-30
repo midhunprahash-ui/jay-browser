@@ -60,12 +60,16 @@ import Observation
             for (name, url) in Self.sources {
                 let (data, response) = try await session.data(from: url)
                 guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 30_000_000 else { throw URLError(.badServerResponse) }
-                let out = await Task.detached(priority: .utility) { FilterConverter.convert(String(decoding: data, as: UTF8.self)) }.value
+                let (out, ready) = await Task.detached(priority: .utility) {
+                    let o = FilterConverter.convert(String(decoding: data, as: UTF8.self))
+                    // Turned into Foundation strings here, because WebKit would do it on the main thread.
+                    return (o, o.lists.map { NSString(string: $0) })
+                }.value
                 guard out.converted > 1000 else { throw URLError(.cannotParseResponse) }
                 rules += out.converted
-                for (i, json) in out.lists.enumerated() {
+                for (i, json) in ready.enumerated() {
                     let id = "\(name)-\(stamp)-\(i)"
-                    if let l = try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) { made.append(l); ids.append(id) }
+                    if let l = try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json as String) { made.append(l); ids.append(id) }
                 }
             }
             let old = manifest?.ids ?? []

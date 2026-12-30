@@ -53,6 +53,7 @@ final class FixtureServer: @unchecked Sendable {
         case "/ads": return ("200 OK", html, "", page("Ads", "<main><p>A page that asks another host for a script.</p></main><script src=\"http://localhost:PORT/tracker.js\"></script>"))
         case "/jump": return ("200 OK", html, "", page("Jump", "<main><p>A page that tries to open the browser's own pages.</p></main><iframe src=\"jay://saved/1\"></iframe><script>setTimeout(()=>{location.href='jay://saved/1'},200)</script>"))
         case "/popup": return ("200 OK", html, "", page("Popup", "<main><p>A page that opens windows.</p></main><a id=l href=/bread target=_blank>bread</a><script>window.blocked = window.open('/form') === null</script>"))
+        case "/big": return ("200 OK", html, "", page("A very long page", "<main><h1>Long</h1>" + (0..<600).map { "<p>Paragraph \($0) of a very long page about harbour \($0), written to be close to the largest text that is kept. \(String(repeating: "Boats come and go with the tide. ", count: 7))</p>" }.joined() + "</main>"))
         case "/tracker.js": return ("200 OK", "text/javascript", "", "window.tracked = true")
         default:
             if path.hasPrefix("/n/") { let n = path.dropFirst(3); return ("200 OK", html, "", page("Page number \(n)", "<main><h1>Page \(n)</h1><p>Numbered page \(n) about lighthouse \(n).</p>\(filler)</main>")) }

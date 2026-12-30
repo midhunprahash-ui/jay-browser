@@ -5,7 +5,7 @@ import JayCore
 
 /// Runs the real app against local fixtures. Needs JAY_HOME, so it can never touch real data.
 @MainActor enum Harness {
-    enum Mode: String { case selfTest = "--self-test", relaunchTest = "--self-test-relaunch", shots = "--shots", tabs = "--measure-tabs" }
+    enum Mode: String { case selfTest = "--self-test", relaunchTest = "--self-test-relaunch", shots = "--shots", tabs = "--measure-tabs", stall = "--measure-stall", filters = "--measure-filters" }
     static let requested: Mode? = Home.isTest ? CommandLine.arguments.dropFirst().compactMap(Mode.init(rawValue:)).first : nil
     private static var failures = 0
 
@@ -22,6 +22,8 @@ import JayCore
                 case .relaunchTest: try await relaunched(app)
                 case .shots: try await Shots.take(app)
                 case .tabs: try await measureTabs(app)
+                case .stall: try await measureStall(app)
+                case .filters: try await measureFilters(app)
                 }
             } catch { print("ERROR \(error)"); failures += 1 }
             print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
@@ -61,6 +63,13 @@ import JayCore
         let a = try await r.search("taste whatever it touches")
         check("found by a phrase from its text", a.hits.first?.title == "How octopuses taste with their arms", "\(a.hits)")
         check("menus and form text are left out", try await r.search("navigationword").hits.isEmpty && !onDisk("draftsecretword"))
+
+        // Reader
+        t.openReader()
+        check("reader opens", await until { t.isReader && !t.isLoading && t.webView?.url?.host() == "reader" })
+        check("reader shows the text and not the menu", await until { let x = await t.js("return document.body.innerText") as? String ?? ""; return x.contains("chemotactile") && !x.contains("Navigationword") })
+        t.openReader()
+        check("reader closes to the page", await loaded(t, "/octopus"))
 
         // Follow a link: trail and back list
         _ = await t.js("document.getElementById('next').click()")
@@ -248,6 +257,66 @@ import JayCore
         var i = rusage_info_v4()
         let r = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
         return r == 0 ? Double(i.ri_phys_footprint) / 1_048_576 : 0
+    }
+
+    /// How late the main thread answers while a page near the size limit is read and saved.
+    private static func measureStall(_ app: AppDelegate) async throws {
+        let b = app.browser!, s = try FixtureServer()
+        await s.start()
+        let m = b.newWindow().model, t = m.open(s.url("/big"), from: nil)
+        _ = await loaded(t, "/big")
+        try await Task.sleep(for: .seconds(6))
+        let still = await latency { try? await Task.sleep(for: .seconds(3)) }
+        b.allowLoopback = true
+        var worst: [Double] = []
+        for i in 0..<8 {
+            _ = await t.js("document.querySelector('main').insertAdjacentHTML('beforeend','<p>Changed \(i), so that the page is saved again and not skipped as the same text.</p>')")
+            worst.append(await latency { await t.read(); try? await Task.sleep(for: .milliseconds(200)) })
+            if i == 0 { check("the long page was saved", t.memory == .saved, "\(t.memory)") }
+        }
+        print(String(format: "main thread, idle: slowest answer %.1f ms", still))
+        print(String(format: "main thread, reading and saving a 180 KB page 8 times: slowest answer %.1f ms, median of the worst %.1f ms, %@ 16 ms", worst.max()!, worst.sorted()[4], worst.max()! <= 16 ? "within" : "MISSES"))
+    }
+
+    /// Asks the main thread for an answer every 2 ms while `work` runs. Returns the slowest answer in ms.
+    private static func latency(_ work: () async -> Void) async -> Double {
+        final class Box: @unchecked Sendable { var stop = false, worst = 0.0 }
+        let box = Box(), done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            while !box.stop {
+                let t0 = DispatchTime.now().uptimeNanoseconds, gate = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { gate.signal() }
+                gate.wait()
+                box.worst = max(box.worst, Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+                usleep(2000)
+            }
+            done.signal()
+        }
+        await work()
+        box.stop = true
+        return await withCheckedContinuation { c in DispatchQueue.global().async { done.wait(); c.resume(returning: box.worst) } }
+    }
+
+    /// Downloads the real lists, converts and compiles them.
+    private static func measureFilters(_ app: AppDelegate) async throws {
+        let b = app.browser!
+        await b.blocker.ready()
+        try await Task.sleep(for: .seconds(2))  // let the launch settle, so that only the update is measured
+        let t0 = Date()
+        async let slow = latency { await b.blocker.update() }
+        let worst = await slow
+        check("lists downloaded and compiled", b.blocker.problem == nil && b.blocker.lists.count > 1, b.blocker.problem ?? "")
+        print(String(format: "%d rules in %d lists, %.1f s with the download, slowest main thread answer %.1f ms", b.blocker.ruleCount, b.blocker.lists.count, Date().timeIntervalSince(t0), worst))
+        // EasyList exempts local addresses, so this needs a page from the network.
+        let t = b.newWindow().model.open(URL(string: "https://example.com/")!, from: nil)
+        _ = await loaded(t, "/")
+        _ = await t.js("document.body.insertAdjacentHTML('beforeend', '<div id=x class=AdSense>x</div><div id=y>y</div>')")
+        let shown = await t.js("return ['x', 'y'].map(i => getComputedStyle(document.getElementById(i)).display).join()") as? String
+        check("a real EasyList rule hides an advert box and nothing else", shown == "none,block", "\(shown ?? "nothing"), \(t.webView?.url?.absoluteString ?? "no page")")
+        let again = Date(), fresh = Blocker()
+        await fresh.ready()
+        check("lists load from the cache", fresh.lists.count == b.blocker.lists.count)
+        print(String(format: "loading them at the next start: %.0f ms", Date().timeIntervalSince(again) * 1000))
     }
 
     private static func measureTabs(_ app: AppDelegate) async throws {

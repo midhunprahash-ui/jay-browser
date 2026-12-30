@@ -31,6 +31,7 @@ import JayCore
     }
 
     static func shoot(_ c: WindowController, _ name: String) async {
+        if let e = c.window?.firstResponder as? NSTextView, e.isFieldEditor { e.setSelectedRange(NSRange(location: e.string.count, length: 0)) }
         let root = c.window!.contentView as! RootView
         try? await Task.sleep(for: .milliseconds(550))
         await picture(c.window!, pageIn: root.page, web: c.model.selected?.webView, glass: root.over.first, name)
@@ -67,10 +68,13 @@ import JayCore
         let b = app.browser!
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         for f in pages { b.icons[f.host] = icon(f) }
-        var last: Int64?
+        var last: Int64?, trail: Int64?
         for f in pages.reversed() {
+            // The octopus piece was reached from the ferry one, by way of the cuttlefish.
+            let linked = ["/cuttlefish", "/octopus-arms"].contains(f.path)
             let u = URL(string: "https://\(f.host)\(f.path)")!, at = Date().addingTimeInterval(-f.hours * 3600)
-            last = try await b.store.visit(u, title: f.title, from: last, at: at)
+            last = try await b.store.visit(u, title: f.title, from: linked ? trail : nil, at: at)
+            if ["/ferry-timetable-history", "/cuttlefish"].contains(f.path) { trail = last }
             _ = try await b.store.remember(PageCapture(url: u, title: f.title, body: f.body), at: at)
         }
         for f in pages.dropFirst(3) {

@@ -17,7 +17,7 @@ struct MemoryView: View {
             Picker("", selection: $tab) { Text("Overview").tag(0); Text("Starred").tag(1) }.pickerStyle(.segmented).labelsHidden().frame(width: 220).padding(.bottom, 22)
             if tab == 0 { overview } else { starred }
         }
-        .padding(28).frame(minWidth: 560, minHeight: 520, alignment: .topLeading).background(Color.paper).foregroundStyle(Color.ink)
+        .padding(28).frame(minWidth: 560, minHeight: 450, alignment: .topLeading).background(Color.paper).foregroundStyle(Color.ink)
         .task { await refresh() }
         .onChange(of: browser.pageCount) { Task { await refresh() } }
         .alert(confirm?.title ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {

@@ -144,7 +144,7 @@ public actor MemoryStore {
     /// Saves the readable text of a page that has already been visited.
     @discardableResult
     public func remember(_ capture: PageCapture, at now: Date = Date()) async throws -> Outcome {
-        let body = Passages.clean(capture.body)
+        let body = Passages.dropTitle(Passages.clean(capture.body), title: capture.title)
         guard body.count >= 40 else { return .empty }
         let key = WebAddress.normalize(capture.url), hash = Passages.hash(body), t = now.timeIntervalSince1970
         let host = capture.url.host()?.lowercased() ?? ""

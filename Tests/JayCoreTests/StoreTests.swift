@@ -24,6 +24,21 @@ import Testing
         }
     }
 
+    @Test func findsOtherEndings() async throws {
+        try await withStore { s, _ in
+            let near = PageCapture(url: URL(string: "https://a.example/near")!, title: "Cuttlefish dream in colour", body: "Its arms twitch while it sleeps on the sand, and the octopus next door does exactly the same thing.")
+            for p in [near, octopus, bread] { _ = try await s.remember(p) }
+            #expect(try await s.recall.search("octopus arms").hits.map(\.title) == [octopus.title, near.title])
+            #expect(try await s.recall.search("feeding starters ").hits.first?.title == bread.title)
+            #expect(try await s.recall.search("fermentatio").hits.first?.title == bread.title)
+        }
+    }
+
+    @Test func savedTextDropsTheRepeatedTitle() {
+        #expect(Passages.dropTitle("Menu\nWhy jays hide acorns\nThey forget some.", title: "Why jays hide acorns - Bird Weekly") == "Menu\nThey forget some.")
+        #expect(Passages.dropTitle("Why\nText", title: "Why jays") == "Why\nText")
+    }
+
     @Test func recencyBreaksTies() async throws {
         try await withStore { s, _ in
             let now = date("2026-06-15 12:00")

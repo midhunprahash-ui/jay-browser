@@ -20,8 +20,8 @@ struct TopBar: View {
             Spacer(minLength: 8)
             pill
             Spacer(minLength: 8)
-            IconButton(symbol: tab?.url?.host() == "reader" ? "doc.plaintext.fill" : "doc.plaintext", label: "Reader", active: tab?.url?.host() == "reader" && tab?.isInternal == true) { tab?.openReader() }
-                .disabled(tab?.canRead != true && tab?.isInternal != true)
+            IconButton(symbol: tab?.isReader == true ? "doc.plaintext.fill" : "doc.plaintext", label: "Reader", active: tab?.isReader == true) { tab?.openReader() }
+                .disabled(tab?.canRead != true && tab?.isReader != true)
             IconButton(symbol: tab?.starred == true ? "star.fill" : "star", label: tab?.starred == true ? "Remove star" : "Star this page (Command-D)", active: tab?.starred == true) { model.toggleStar() }
                 .disabled(tab == nil || model.isPrivate)
             if !browser.downloads.items.isEmpty {
@@ -41,7 +41,7 @@ struct TopBar: View {
                     if let tab, let u = tab.url {
                         if u.scheme == "http", !WebAddress.isPrivateNetwork(u.host() ?? "") { Text("Not secure").foregroundStyle(Color(nsColor: Theme.dynamic(0xA8341F, 0xFF9C88))) }
                         Text(tab.isInternal ? label(u) : WebAddress.displayHost(u)).foregroundStyle(Color.ink)
-                        if !tab.title.isEmpty, !tab.isInternal { Text(tab.title).foregroundStyle(Color.faint) }
+                        if !tab.title.isEmpty, !tab.isInternal, tab.title != WebAddress.displayHost(u) { Text(tab.title).foregroundStyle(Color.faint) }
                     } else { Text("Address, search, or anything you remember").foregroundStyle(Color.faint) }
                 }.font(.system(size: 12.5)).lineLimit(1).frame(maxWidth: .infinity).padding(.trailing, tab == nil ? 0 : 30).frame(height: 30).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("Address and Recall. \(tab?.displayTitle ?? "")")

@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
     private var memoryWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var pending: [URL] = []
+    private var asked: DispatchSourceSignal?
     static let launchedAt: Date = {
         // When the kernel started this process, so the figure includes loading the binary.
         var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -27,14 +28,20 @@ import UniformTypeIdentifiers
 
     func applicationDidFinishLaunching(_ n: Notification) {
         browser.start()
+        // The installer asks a running Jay to quit this way, so tabs are saved as with Cmd-Q.
+        signal(SIGTERM, SIG_IGN)
+        asked = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        asked?.setEventHandler { NSApp.terminate(nil) }
+        asked?.resume()
         if let mode = Harness.requested { Harness.run(mode, self); return }
         if !browser.restoreSession() { browser.newWindow() }
         let w = browser.windows[0]
         if !browser.settings.welcomed { w.model.welcome = true }
         browser.open(pending); pending = []
         if w.model.tabs.isEmpty, !w.model.welcome { w.model.openRecall() }
-        NSApp.activate()
-        if ProcessInfo.processInfo.environment["JAY_TIMING"] != nil {
+        let timing = ProcessInfo.processInfo.environment["JAY_TIMING"] != nil
+        if !timing { NSApp.activate() }
+        if timing {
             CATransaction.flush()
             DispatchQueue.main.async { print(String(format: "window visible after %.0f ms", Date().timeIntervalSince(Self.launchedAt) * 1000)); fflush(stdout); NSApp.terminate(nil) }
         }
@@ -86,7 +93,7 @@ import UniformTypeIdentifiers
     var memoryPanel: NSWindow? { memoryWindow }
     var settingsPanel: NSWindow? { settingsWindow }
     @objc func showMemory(_ s: Any?) { panel(&memoryWindow, "Memory", MemoryView(browser: browser), resizable: true) }
-    @objc func showSettings(_ s: Any?) { panel(&settingsWindow, "Settings", SettingsView(browser: browser), resizable: false) }
+    @objc func showSettings(_ s: Any?) { if settingsWindow == nil { settingsWindow = SettingsView.window(browser) }; settingsWindow?.makeKeyAndOrderFront(nil) }
     @objc func pauseMemory(_ s: Any?) { browser.pause(browser.pausedUntil == nil) }
     @objc func openFile(_ s: Any?) { let o = NSOpenPanel(); o.allowedContentTypes = [.html, .pdf, .image, .plainText, .webArchive]; if o.runModal() == .OK { browser.open(o.urls) } }
     @objc func showAbout(_ s: Any?) {
