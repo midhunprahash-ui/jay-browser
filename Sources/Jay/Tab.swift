@@ -49,7 +49,7 @@ import Observation
     @ObservationIgnored private var unflushed = 0.0
     @ObservationIgnored fileprivate var needsReading = false
     @ObservationIgnored private var lookedAt = false
-    @ObservationIgnored fileprivate var isProblemPage = false
+    @ObservationIgnored var isProblemPage = false
     @ObservationIgnored fileprivate var failedURL: URL?
     @ObservationIgnored fileprivate var allowedInternal: URL?
     @ObservationIgnored fileprivate var restoring = false

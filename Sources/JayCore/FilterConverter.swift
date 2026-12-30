@@ -159,7 +159,11 @@ public struct FilterConverter {
             case "stylesheet", "css": mapped = ["style-sheet"]
             case "font": mapped = ["font"]
             case "media": mapped = ["media"]
-            case "xmlhttprequest", "xhr", "websocket", "ping", "other", "object": mapped = ["raw"]
+            // Never "raw", which is all of these at once: EasyPrivacy's "*$ping,third-party" would stop every fetch.
+            case "xmlhttprequest", "xhr": mapped = ["fetch"]
+            case "websocket": mapped = ["websocket"]
+            case "ping": mapped = ["ping"]
+            case "other", "object": mapped = ["other"]
             case "popup": mapped = ["popup"]
             case "subdocument", "frame":
                 if neg { notTypes.insert("document") } else { subframe = true }
@@ -184,7 +188,7 @@ public struct FilterConverter {
             types.insert("document")
         }
         if types.isEmpty, !notTypes.isEmpty {
-            types = Set(["document", "image", "style-sheet", "script", "font", "raw", "svg-document", "media", "popup"]).subtracting(notTypes)
+            types = Set(["document", "image", "style-sheet", "script", "font", "fetch", "websocket", "ping", "other", "svg-document", "media", "popup"]).subtracting(notTypes)
         }
         if !types.isEmpty { trigger["resource-type"] = types.sorted() }
         return (Rule(trigger: trigger, action: ["type": exception ? "ignore-previous-rules" : "block"]), exception ? .exception : .block)

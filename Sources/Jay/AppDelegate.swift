@@ -103,22 +103,28 @@ import UniformTypeIdentifiers
     @objc func importBookmarks(_ s: Any?) {
         let o = NSOpenPanel()
         o.allowedContentTypes = [.html]; o.message = "Choose the bookmarks file you exported from another browser."
-        guard o.runModal() == .OK, let u = o.url, let html = try? String(contentsOf: u, encoding: .utf8) else { return }
-        bring(Importers.bookmarks(html: html), starred: true)
+        guard o.runModal() == .OK, let u = o.url else { return }
+        Task { let (a, b) = await bringBookmarks(u); report(a, b) }
+    }
+    func bringBookmarks(_ u: URL) async -> (String, String) {
+        guard let html = try? String(contentsOf: u, encoding: .utf8) else { return ("That file could not be read", "It does not look like a bookmarks file.") }
+        return await bring(Importers.bookmarks(html: html), starred: true)
     }
     @objc func importHistory(_ s: Any?) {
         let o = NSOpenPanel()
         o.message = "Choose the file named History from a Chrome, Edge, Brave or Arc profile folder. Jay reads page titles and addresses only."
         o.showsHiddenFiles = true
         guard o.runModal() == .OK, let u = o.url else { return }
-        do { bring(try Importers.chromiumHistory(file: u), starred: false) } catch { report("That file could not be read", "It does not look like a Chromium history file.") }
+        Task { let (a, b) = await bringHistory(u); report(a, b) }
     }
-    private func bring(_ l: [ImportedLink], starred: Bool) {
-        Task {
+    func bringHistory(_ u: URL) async -> (String, String) {
+        guard let l = try? await Task.detached(operation: { try Importers.chromiumHistory(file: u) }).value else { return ("That file could not be read", "It does not look like a Chromium history file.") }
+        return await bring(l, starred: false)
+    }
+    private func bring(_ l: [ImportedLink], starred: Bool) async -> (String, String) {
             let n = (try? await browser.store.importLinks(l, starred: starred, policy: browser.policy)) ?? 0
             await browser.refreshCount()
-            report("\(n.formatted()) \(starred ? "bookmarks" : "pages") imported", l.count > n ? "\((l.count - n).formatted()) were left out because they are private sites or have secrets in their address." : "They are in Recall now.")
-        }
+            return ("\(n.formatted()) \(starred ? "bookmarks" : "pages") imported", l.count > n ? "\((l.count - n).formatted()) were left out because they are private sites or have secrets in their address." : "They are in Recall now.")
     }
     private func report(_ a: String, _ b: String) { let al = NSAlert(); al.messageText = a; al.informativeText = b; al.runModal() }
 

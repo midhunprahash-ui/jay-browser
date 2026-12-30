@@ -252,12 +252,15 @@ private struct PreviewPane: View {
                             }
                         }.padding(18)
                     }
-                    .onChange(of: h.id, initial: true) { if let x = paras.first(where: \.hit), x.id > 0 { DispatchQueue.main.async { proxy.scrollTo(x.id, anchor: UnitPoint(x: 0, y: 0.35)) } } }
+                    .onChange(of: h.id, initial: true) { if let x = paras.first(where: \.hit), isFarDown(x.id, paras) { DispatchQueue.main.async { proxy.scrollTo(x.id, anchor: UnitPoint(x: 0, y: 0.35)) } } }
                 }
                 if let s = trailText { Divider().overlay(Color.line); Text(s).font(.system(size: 11.5)).foregroundStyle(Color.quiet).lineLimit(2).padding(.horizontal, 18).padding(.vertical, 9) }
             }
         } else { Color.clear }
     }
+
+    /// A passage that is already in view stays put, so the title keeps its place at the top.
+    private func isFarDown(_ id: Int, _ paras: [Para]) -> Bool { paras.prefix { $0.id != id }.reduce(0) { $0 + String($1.text.characters).count } > 500 }
 
     private var trailText: String? {
         let b = model.trail.before.map { short($0.title, $0.url) }, a = model.trail.after.prefix(2).map { short($0.title, $0.url) }

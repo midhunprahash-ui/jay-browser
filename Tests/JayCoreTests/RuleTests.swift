@@ -144,6 +144,18 @@ import WebKit
         #expect(l[0].at.timeIntervalSince1970 == 1_700_000_000)
     }
 
+    @Test func pingRulesLeaveOtherRequestsAlone() throws {
+        func types(_ rule: String) throws -> [String]? {
+            let l = try JSONSerialization.jsonObject(with: Data(FilterConverter.convert(rule).lists[0].utf8)) as! [[String: Any]]
+            return (l[0]["trigger"] as! [String: Any])["resource-type"] as? [String]
+        }
+        #expect(try types("*$ping,third-party") == ["ping"])
+        #expect(try types("||a.example^$websocket") == ["websocket"])
+        #expect(try types("||a.example^$xmlhttprequest") == ["fetch"])
+        #expect(try types("||a.example^$~ping")?.contains("fetch") == true)
+        #expect(try types("||a.example^$~ping")?.contains("ping") == false)
+    }
+
     @Test func chromiumHistory() async throws {
         try await withStore { s, dir in
             let f = dir.appending(path: "History")

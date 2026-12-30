@@ -2,11 +2,15 @@
 
 # Jay
 
-A Mac browser that remembers what you read.
+Jay is a Mac browser that remembers what you read, so you can close anything and find it again by any words you remember.
 
-Close anything. Weeks later, type any words you remember from the page and Jay takes you back to the passage. It works for every page you spend a few seconds on, with nothing to save, tag or file. All of it stays on your Mac.
+```bash
+npx github:midhunprahash-ui/jay-browser
+```
 
 ![Recall finding a page about octopus arms](docs/screenshots/recall-light.png)
+
+It works for every page you spend a few seconds on, with nothing to save, tag or file. Type a few words weeks later and Jay takes you back to the passage. All of it stays on your Mac.
 
 ## Install
 
@@ -55,13 +59,14 @@ That keeps what Jay remembers. Add `--delete-data` to remove that too.
 - **Password autofill** beyond what macOS offers in web views. There is no built-in password manager.
 - **Automatic updates.** Run the installer again.
 - **A count of blocked ads.** WebKit does the blocking and does not say how much it blocked.
-- **Protected video** may not play on some streaming sites. It has not been tested.
+- **Protected video**, as on Netflix, has not been tested and may not play. YouTube works.
 - Meaning-based matching is for English. Word search works in any language that puts spaces between words.
+- Not tested by hand yet: camera and microphone prompts, sites that ask for a password in a system box, Web Inspector, and search suggestions.
 - Jay is new. It has been tested on one Mac, an M1 with macOS 15. The Intel build has not been run on an Intel Mac.
 
 ## Speed
 
-Measured by `scripts/bench` on an 8 GB M1 with macOS 15.8.1. The pages are invented.
+Measured by `scripts/bench` on an M1 Mac with 8 GB of memory and macOS 15.8.1. The pages are synthetic.
 
 | | Result | Target |
 | --- | --- | --- |

@@ -1,11 +1,13 @@
 import AppKit
 import SwiftUI
 import WebKit
+import PDFKit
+import SQLite3
 import JayCore
 
 /// Runs the real app against local fixtures. Needs JAY_HOME, so it can never touch real data.
 @MainActor enum Harness {
-    enum Mode: String { case selfTest = "--self-test", relaunchTest = "--self-test-relaunch", shots = "--shots", tabs = "--measure-tabs", stall = "--measure-stall", filters = "--measure-filters" }
+    enum Mode: String { case selfTest = "--self-test", relaunchTest = "--self-test-relaunch", shots = "--shots", tabs = "--measure-tabs", stall = "--measure-stall", filters = "--measure-filters", sites = "--try-sites" }
     static let requested: Mode? = Home.isTest ? CommandLine.arguments.dropFirst().compactMap(Mode.init(rawValue:)).first : nil
     private static var failures = 0
 
@@ -24,6 +26,7 @@ import JayCore
                 case .tabs: try await measureTabs(app)
                 case .stall: try await measureStall(app)
                 case .filters: try await measureFilters(app)
+                case .sites: try await trySites(app)
                 }
             } catch { print("ERROR \(error)"); failures += 1 }
             print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
@@ -70,6 +73,8 @@ import JayCore
         check("reader shows the text and not the menu", await until { let x = await t.js("return document.body.innerText") as? String ?? ""; return x.contains("chemotactile") && !x.contains("Navigationword") })
         t.openReader()
         check("reader closes to the page", await loaded(t, "/octopus"))
+
+        await filesInAndOut(app)
 
         // Follow a link: trail and back list
         _ = await t.js("document.getElementById('next').click()")
@@ -259,6 +264,62 @@ import JayCore
         return r == 0 ? Double(i.ri_phys_footprint) / 1_048_576 : 0
     }
 
+    /// Import and print, past the file dialogs: made-up files in, a PDF out.
+    private static func filesInAndOut(_ app: AppDelegate) async {
+        let dir = Home.folder.appending(path: "files"), r = app.browser.store.recall
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let marks = dir.appending(path: "bookmarks.html"), history = dir.appending(path: "History"), pdf = dir.appending(path: "page.pdf")
+        try? "<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF=\"https://pangolin.example/\">Pangolin care</A><DT><A HREF=\"https://a.example/?access_token=abcdefghijklmnop1234\">Signed in</A></DL>".write(to: marks, atomically: true, encoding: .utf8)
+        let a = await app.bringBookmarks(marks)
+        check("bookmarks file imports", a.0.hasPrefix("1 bookmarks") && a.1.contains("1 were left out"), "\(a)")
+        check("the bookmark is in Recall", (try? await r.search("pangolin care"))?.hits.first?.url == "https://pangolin.example/")
+        var db: OpaquePointer?
+        sqlite3_open(history.path, &db)
+        sqlite3_exec(db, "CREATE TABLE urls(id INTEGER PRIMARY KEY,url TEXT,title TEXT,visit_count INTEGER,typed_count INTEGER,last_visit_time INTEGER,hidden INTEGER); INSERT INTO urls VALUES(1,'https://axolotl.example/','Axolotl tanks',3,0,13344473600000000,0)", nil, nil, nil)
+        sqlite3_close(db)
+        let h = await app.bringHistory(history)
+        check("Chromium history file imports", h.0.hasPrefix("1 pages"), "\(h)")
+        check("a wrong file is refused", await app.bringHistory(marks).0.contains("could not be read"))
+
+        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        info.jobDisposition = .save
+        info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = pdf
+        guard let c = app.browser.windows.first, let w = c.window, let o = c.printing(info) else { return check("page prints", false) }
+        o.showsPrintPanel = false; o.showsProgressPanel = false
+        o.runModal(for: w, delegate: nil, didRun: nil, contextInfo: nil)
+        check("page prints to a PDF with its text", await until(10) { PDFDocument(url: pdf)?.string?.contains("chemotactile") == true }, "\((try? Data(contentsOf: pdf))?.count ?? 0) bytes")
+    }
+
+    /// Real, heavy sites, signed out and muted, with the real filter lists on. Pictures go to JAY_SITES.
+    private static func trySites(_ app: AppDelegate) async throws {
+        let b = app.browser!
+        await b.blocker.ready()
+        let env = ProcessInfo.processInfo.environment
+        b.settings.blocking = env["JAY_BLOCKING"] != "off"
+        if b.settings.blocking { await b.blocker.update() }
+        let m = b.newWindow(frame: NSRect(x: 60, y: 60, width: 1200, height: 800)).model
+        let out = ProcessInfo.processInfo.environment["JAY_SITES"].map { URL(filePath: $0) }
+        for (name, address) in [("github", "https://github.com/WebKit/WebKit"), ("news", "https://www.bbc.com/news"), ("reddit", "https://www.reddit.com/r/programming/"), ("docs", "https://docs.google.com/"), ("maps", "https://www.openstreetmap.org/"), ("youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw")] where env["JAY_ONLY"] ?? name == name {
+            let t0 = Date(), t = m.open(URL(string: address)!, from: nil)
+            let done = await until(20) { !t.isLoading && t.webView?.title?.isEmpty == false && !t.isProblemPage }
+            let took = Date().timeIntervalSince(t0)
+            try await Task.sleep(for: .seconds(2))
+            let y = await t.js("window.scrollTo(0, 900); await new Promise(r => setTimeout(r, 400)); return scrollY + ' of ' + document.documentElement.scrollHeight") as? String ?? "?"
+            check(name, done, "")
+            print(String(format: "      %.1f s, %@, scrolled to %@, %@", took, t.webView?.title ?? "", y, t.webView?.url?.host() ?? ""))
+            if name == "youtube" {
+                _ = await t.js("window.scrollTo(0,0)")
+                let v = await until(15) { await t.js("const v = document.querySelector('video'); if (!v) return false; v.muted = true; v.play().catch(() => 0); return v.currentTime > 1") as? Bool == true }
+                let state = await t.js("const v = document.querySelector('video'); return v ? [v.currentTime.toFixed(1), v.videoWidth, v.readyState, v.muted, v.error?.message].join() : 'no video'") as? String ?? "?"
+                check("youtube plays, muted", v, state); print("      time, width, ready, muted, error: \(state)")
+                print("      ", await t.js("const v=document.querySelector('video'); return JSON.stringify({vis:document.visibilityState, src:v?.src?.slice(0,40), net:v?.networkState, paused:v?.paused, media:performance.getEntriesByType('resource').filter(e=>/googlevideo|videoplayback/.test(e.name)).map(e=>[e.name.slice(0,60),e.responseStatus,e.transferSize]).slice(0,6)})") ?? "")
+            }
+            if let out, let i = try? await t.webView?.takeSnapshot(configuration: nil), let d = i.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) })?.representation(using: .jpeg, properties: [.compressionFactor: 0.6]) { try? d.write(to: out.appending(path: name + ".jpg")) }
+            m.close(t)
+        }
+    }
+
     /// How late the main thread answers while a page near the size limit is read and saved.
     private static func measureStall(_ app: AppDelegate) async throws {
         let b = app.browser!, s = try FixtureServer()
@@ -313,6 +374,9 @@ import JayCore
         _ = await t.js("document.body.insertAdjacentHTML('beforeend', '<div id=x class=AdSense>x</div><div id=y>y</div>')")
         let shown = await t.js("return ['x', 'y'].map(i => getComputedStyle(document.getElementById(i)).display).join()") as? String
         check("a real EasyList rule hides an advert box and nothing else", shown == "none,block", "\(shown ?? "nothing"), \(t.webView?.url?.absoluteString ?? "no page")")
+        // What stopped every third-party fetch in 0.1.0. api.github.com answers any site.
+        let fetched = await t.js("try { return (await fetch('https://api.github.com/zen')).status } catch (e) { return String(e) }")
+        check("a page can still fetch from another site", fetched as? Int != nil, "\(fetched ?? "nothing")")
         let w = b.windows[0].model.open(URL(string: "https://en.wikipedia.org/wiki/Eurasian_jay")!, from: nil)
         check("a real article loads and is remembered", await until(25) { w.memory == .saved }, "\(w.memory)")
         let found = try await b.store.recall.search("jay burying acorns")

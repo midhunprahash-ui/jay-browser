@@ -14,7 +14,9 @@ import Observation
     @ObservationIgnored private let store: WKContentRuleListStore?
     @ObservationIgnored private var loading: Task<Void, Never>?
 
-    struct Manifest: Codable { var ids: [String]; var rules: Int; var at: Date }
+    /// Lists made by an older converter are thrown away and made again. Raise this when FilterConverter changes.
+    private static let converter = 2
+    struct Manifest: Codable { var ids: [String]; var rules: Int; var at: Date; var converter: Int }
     static let sources = [("easylist", URL(string: "https://easylist.to/easylist/easylist.txt")!), ("easyprivacy", URL(string: "https://easylist.to/easylist/easyprivacy.txt")!)]
     private static let builtInID = "builtin-1"
 
@@ -28,7 +30,7 @@ import Observation
     func ready() async { await loading?.value }
 
     private var manifest: Manifest? {
-        (try? Data(contentsOf: Home.folder.appending(path: "filters.json"))).flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }
+        (try? Data(contentsOf: Home.folder.appending(path: "filters.json"))).flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }.flatMap { $0.converter == Self.converter ? $0 : nil }
     }
 
     private func load() async {
@@ -72,13 +74,13 @@ import Observation
                     if let l = try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json as String) { made.append(l); ids.append(id) }
                 }
             }
-            let old = manifest?.ids ?? []
-            let m = Manifest(ids: ids, rules: rules, at: Date())
+            let m = Manifest(ids: ids, rules: rules, at: Date(), converter: Self.converter)
             Home.writePrivately(try JSONEncoder().encode(m), to: "filters.json")
             lists = lists.filter { $0.identifier == Self.builtInID } + made
             ruleCount = rules; updatedAt = m.at
             onChange()
-            for id in old { try? await store.removeContentRuleList(forIdentifier: id) }
+            let keep = Set(ids + [Self.builtInID])
+            for id in await store.availableIdentifiers() ?? [] where !keep.contains(id) { try? await store.removeContentRuleList(forIdentifier: id) }
         } catch {
             problem = "The lists could not be updated. The ones Jay already has still work. (\(error.localizedDescription))"
         }

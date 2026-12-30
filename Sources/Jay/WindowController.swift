@@ -181,12 +181,15 @@ final class JayWindow: NSWindow {
         i.perform(Selector(("show")))
     }
     @objc func printPage(_ s: Any?) {
-        guard let v = model.selected?.webView, let window else { return }
-        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        guard let window else { return }
+        printing(NSPrintInfo.shared.copy() as! NSPrintInfo)?.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+    func printing(_ info: NSPrintInfo) -> NSPrintOperation? {
+        guard let v = model.selected?.webView else { return nil }
         info.horizontalPagination = .fit; info.isVerticallyCentered = false
         let o = v.printOperation(with: info)
         o.view?.frame = NSRect(x: 0, y: 0, width: 612, height: 792)
-        o.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        return o
     }
     @objc func copyAddress(_ s: Any?) { if let u = model.selected?.liveURL { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(u.absoluteString, forType: .string); model.say("Address copied.") } }
     @objc func showMemory(_ s: Any?) { (NSApp.delegate as? AppDelegate)?.showMemory(s) }

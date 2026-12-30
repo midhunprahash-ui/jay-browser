@@ -18,6 +18,7 @@ JAY_HOME=/tmp/jay swift run Jay
 | --- | --- |
 | `swift test` | Unit tests for JayCore |
 | `scripts/self-test.sh` | Drives the real app against a local server, then relaunches it |
+| `scripts/try-sites.sh` | Opens YouTube and other heavy sites with the real filter lists on. Run it after any change to blocking |
 | `scripts/screenshots.sh` | Rewrites `docs/screenshots`. Look at them if you changed the interface |
 | `scripts/bench` | Measures search, launch, main-thread stalls and tab memory in a release build |
 | `scripts/release.sh` | Makes `dist/Jay.zip` and its checksum. It uploads nothing |
